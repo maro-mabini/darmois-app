@@ -104,3 +104,14 @@ test('refuses to delete a record type in use', function () {
 
     expect(RecordType::query()->count())->toBe(1);
 });
+
+test('deleting the last record type of a page falls back to a page that still exists', function () {
+    collect(range(0, 14))->each(fn (int $i) => RecordType::factory()->create(['name' => sprintf('Type %02d', $i)]));
+    $last = RecordType::factory()->create(['name' => 'Type 99']);
+
+    Livewire::test('admin::record-types.index')
+        ->call('setPage', 2)
+        ->call('delete', $last->id)
+        ->assertSee('Type 00')
+        ->assertDontSee('No record types yet.');
+});

@@ -57,7 +57,7 @@
         </button>
     </div>
 
-    <div class="overflow-y-auto px-6 py-5">
+    <div class="scroll-hover overflow-y-auto px-6 py-5">
         {{ $slot }}
     </div>
 

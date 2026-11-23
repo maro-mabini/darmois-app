@@ -5,6 +5,7 @@ use App\Support\Drawing\DxfDrawing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
@@ -100,6 +101,37 @@ new class extends Component {
     }
 
     /**
+     * The rows of the description that announce a tie line the plot cannot be
+     * built from, with the reason and the row as it was written.
+     *
+     * Listed rather than only counted: a count tells the user something is
+     * missing, but only the row itself lets them find and correct it.
+     *
+     * @return list<array{row: int, number: int|null, text: string, reason: string}>
+     */
+    #[Computed]
+    public function unreadableLines(): array
+    {
+        return $this->draft()->unreadableLines();
+    }
+
+    /**
+     * How many tie lines the description claims to hold, never fewer than the
+     * rows actually accounted for: a row can carry more than one entry without
+     * announcing a number for each of them.
+     */
+    #[Computed]
+    public function declaredLineCount(): int
+    {
+        $plotter = $this->draft();
+
+        return max(
+            $plotter->declaredLineCount(),
+            count($plotter->tieLines()) + count($plotter->unreadableLines()),
+        );
+    }
+
+    /**
      * The tie lines the current description yields.
      *
      * @return array<int, array{number: int, bearing: string, azimuth: float, distance: float, unit: string}>
@@ -124,8 +156,7 @@ new class extends Component {
      *     segments: array<int, array{from: array{x: float, y: float}, to: array{x: float, y: float}, mid: array{x: float, y: float}, angle: float, label: string, number: int}>,
      *     closure: array{x1: float, y1: float, x2: float, y2: float, mx: float, my: float, label: string}|null,
      *     unit: string,
-     *     lineCount: int,
-     *     declaredCount: int
+     *     lineCount: int
      * }|null
      */
     #[Computed]
@@ -234,7 +265,6 @@ new class extends Component {
             'closure' => $closure,
             'unit' => $lines[0]['unit'],
             'lineCount' => count($lines),
-            'declaredCount' => max(count($lines), $this->draft()->declaredLineCount()),
         ];
     }
 
@@ -463,7 +493,7 @@ new class extends Component {
 };
 ?>
 
-<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 print:max-w-none print:px-0 print:py-0">
+<div class="px-4 py-10 sm:px-6 lg:px-8 print:px-0 print:py-0">
     <header class="sm:flex sm:items-end sm:justify-between print:hidden">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
@@ -529,7 +559,7 @@ new class extends Component {
                         wire:model.live.debounce.400ms="raw_text"
                         x-on:keydown.enter="$wire.set('raw_text', $event.target.value)"
                         placeholder="0-1 S. 57 48 E 2360,42 M"
-                        class="block w-full rounded-lg border-0 bg-white px-3 py-2 font-mono text-sm text-gray-900 shadow-xs ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-brand-600 focus:ring-inset dark:bg-white/5 dark:text-white dark:ring-gray-700 dark:placeholder:text-gray-300 dark:focus:ring-brand-500"
+                        class="scroll-hover block w-full rounded-lg border-0 bg-white px-3 py-2 font-mono text-sm text-gray-900 shadow-xs ring-1 ring-gray-300 ring-inset placeholder:text-gray-400 focus:ring-2 focus:ring-brand-600 focus:ring-inset dark:bg-white/5 dark:text-white dark:ring-gray-700 dark:placeholder:text-gray-300 dark:focus:ring-brand-500"
                     ></textarea>
                 </x-form.field>
 
@@ -811,18 +841,58 @@ new class extends Component {
                         @endif
                     </dl>
 
-                    @if ($plot['declaredCount'] > $plot['lineCount'])
-                        <p class="mt-3 text-sm text-amber-600 dark:text-amber-400">
-                            {{ $plot['declaredCount'] - $plot['lineCount'] }} of the {{ $plot['declaredCount'] }} lines written
-                            could not be read, so they are not on the plot.
-                        </p>
-                    @endif
                 @else
                     <div class="flex h-[440px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 px-6 text-center dark:border-gray-700 sm:h-[520px] lg:h-[600px]">
                         <p class="text-sm font-medium text-gray-600 dark:text-gray-300">Nothing to plot yet.</p>
                         <p class="max-w-sm text-sm text-gray-500 dark:text-gray-400">
                             Each tie line in the description becomes one side of the parcel, drawn to scale with its
                             distance on it.
+                        </p>
+                    </div>
+                @endif
+
+                {{--
+                    The rows that were thrown away, named one by one. A count alone
+                    tells the user something is missing but not which row to correct,
+                    so the row number, the text exactly as it was written, and what
+                    could not be read from it are all shown.
+                --}}
+                @if (count($this->unreadableLines) > 0)
+                    @php($unreadable = $this->unreadableLines)
+                    @php($written = $this->declaredLineCount)
+
+                    <div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-500/10">
+                        <p class="text-sm font-medium text-amber-700 dark:text-amber-300">
+                            {{ count($unreadable) }} of the {{ $written }} {{ Str::plural('line', $written) }} written
+                            {{ count($unreadable) === 1 ? 'could not be read, so it is' : 'could not be read, so they are' }}
+                            not on the plot.
+                        </p>
+
+                        <ul class="mt-3 space-y-2">
+                            @foreach ($unreadable as $index => $line)
+                                <li
+                                    wire:key="unreadable-{{ $index }}"
+                                    class="rounded-lg bg-white/70 px-3 py-2 text-sm dark:bg-white/5"
+                                >
+                                    <p class="flex flex-wrap items-baseline gap-x-2">
+                                        <span class="font-medium text-amber-700 dark:text-amber-300">
+                                            Row {{ $line['row'] }}@if ($line['number'] !== null) &middot; line {{ $line['number'] }}@endif
+                                        </span>
+                                        <span class="text-gray-600 dark:text-gray-300">{{ $line['reason'] }}</span>
+                                    </p>
+
+                                    <p
+                                        class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400"
+                                        title="{{ $line['text'] }}"
+                                    >
+                                        {{ $line['text'] }}
+                                    </p>
+                                </li>
+                            @endforeach
+                        </ul>
+
+                        <p class="mt-3 text-xs text-amber-700/80 dark:text-amber-300/80">
+                            Correct the row in the description above and the plot redraws as you type.
                         </p>
                     </div>
                 @endif

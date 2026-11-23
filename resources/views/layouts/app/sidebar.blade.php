@@ -12,7 +12,7 @@
       palette        - 'dar' (the seal's green and gold) or 'iris', also persisted
 --}}
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full scroll-hover">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -111,6 +111,12 @@
                 'pattern' => 'admin.plotter.*',
                 'label' => 'Plotter',
                 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z" />',
+            ],
+            [
+                'route' => 'admin.clearance.index',
+                'pattern' => 'admin.clearance.*',
+                'label' => 'DAR Clearance',
+                'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v2.25A2.25 2.25 0 0117.25 18.75H6.75a2.25 2.25 0 01-2.25-2.25v-9A2.25 2.25 0 016.75 5.25h5.379c.597 0 1.169.237 1.591.659l4.121 4.121c.422.422.659.994.659 1.591z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13.5l2 2 4-4" />',
             ],
             [
                 'route' => 'admin.settings.index',
@@ -273,8 +279,8 @@
                 </button>
             </div>
 
-            {{-- Pages bring their own `max-w-7xl px-4 py-10`, so <main> stays bare. --}}
-            <nav class="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Main">
+            {{-- Pages bring their own padding, so <main> stays bare. --}}
+            <nav class="scroll-hover flex-1 space-y-1 overflow-y-auto p-3" aria-label="Main">
                 @foreach ($navigation as $item)
                     @php
                         $active = request()->routeIs(...(array) $item['pattern']);

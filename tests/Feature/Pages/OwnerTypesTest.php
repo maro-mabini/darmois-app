@@ -158,6 +158,17 @@ test('deleting an owner type leaves its records alone', function () {
     expect($record->fresh()->owner_type_id)->toBe($ownerType->id);
 });
 
+test('deleting the last owner type of a page falls back to a page that still exists', function () {
+    collect(range(0, 14))->each(fn (int $i) => OwnerType::factory()->create(['name' => sprintf('Owner %02d', $i)]));
+    $last = OwnerType::factory()->create(['name' => 'Owner 99']);
+
+    Livewire::test('admin::owner-types.index')
+        ->call('setPage', 2)
+        ->call('delete', $last->id)
+        ->assertSee('Owner 00')
+        ->assertDontSee('No owner types yet.');
+});
+
 test('the owner type index renders both modals over http', function () {
     OwnerType::factory()->create(['name' => 'ARB']);
 

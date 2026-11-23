@@ -365,7 +365,7 @@ new class extends Component {
 };
 ?>
 
-<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+<div class="px-4 py-10 sm:px-6 lg:px-8">
     <nav class="text-sm">
         <a
             href="{{ route('admin.records.index') }}"
@@ -423,7 +423,7 @@ new class extends Component {
         </div>
     </header>
 
-    <div class="mt-8 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+    <div class="scroll-hover mt-8 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
             <thead class="bg-gray-50 dark:bg-gray-950">
                 <tr>

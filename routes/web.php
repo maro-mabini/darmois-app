@@ -9,6 +9,10 @@ Route::livewire('/records/{record}', 'admin::records.show')->name('admin.records
 
 Route::livewire('/plotter', 'admin::plotter.index')->name('admin.plotter.index');
 
+Route::livewire('/clearance', 'admin::clearance.index')->name('admin.clearance.index');
+Route::livewire('/clearance/{application}', 'admin::clearance.show')->name('admin.clearance.show');
+Route::livewire('/clearance/{application}/ltc-form-2', 'admin::clearance.certificate')->name('admin.clearance.certificate');
+
 /*
  * Everything configurable lives under /settings, so the address bar says where
  * you are: the landing page plus one child per section. The route names are

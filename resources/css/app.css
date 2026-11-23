@@ -190,6 +190,58 @@
 }
 
 /*
+ * A scrollbar that stays out of the way until the pointer is inside the pane.
+ * The track is fully transparent and the thumb is painted transparent at rest,
+ * then turns a muted grey on hover -- or as soon as something inside the pane
+ * takes focus, so keyboard users still get the position cue. The WebKit rules
+ * also round the thumb and inset it from the track; Firefox gets the same idea
+ * through `scrollbar-color`, which cannot round or inset it.
+ */
+@utility scroll-hover {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+
+    &::-webkit-scrollbar {
+        width: 0.75rem;
+        height: 0.75rem;
+    }
+
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        border: 0.25rem solid transparent;
+        border-radius: 9999px;
+        background-color: transparent;
+        background-clip: padding-box;
+    }
+
+    &:hover,
+    &:focus-within {
+        scrollbar-color: var(--color-gray-400) transparent;
+    }
+
+    &:hover::-webkit-scrollbar-thumb,
+    &:focus-within::-webkit-scrollbar-thumb {
+        background-color: var(--color-gray-400);
+    }
+
+    @variant dark {
+        &:hover,
+        &:focus-within {
+            scrollbar-color: var(--color-gray-600) transparent;
+        }
+
+        &:hover::-webkit-scrollbar-thumb,
+        &:focus-within::-webkit-scrollbar-thumb {
+            background-color: var(--color-gray-600);
+        }
+    }
+}
+
+/*
  * Paper gets the plot and nothing else. The page hides its chrome with
  * `print:` utilities; these rules force a light canvas even when the screen is
  * in dark mode, and flatten the panel so the drawing sits directly on the page.

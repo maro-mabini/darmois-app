@@ -122,3 +122,14 @@ test('refuses to delete a location in use', function () {
 
     expect(Location::query()->count())->toBe(1);
 });
+
+test('deleting the last location of a page falls back to a page that still exists', function () {
+    collect(range(0, 14))->each(fn (int $i) => Location::factory()->create(['name' => sprintf('Location %02d', $i)]));
+    $last = Location::factory()->create(['name' => 'Location 99']);
+
+    Livewire::test('admin::locations.index')
+        ->call('setPage', 2)
+        ->call('delete', $last->id)
+        ->assertSee('Location 00')
+        ->assertDontSee('No locations yet.');
+});

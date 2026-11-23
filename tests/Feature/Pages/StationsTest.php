@@ -122,3 +122,14 @@ test('refuses to delete a station in use', function () {
 
     expect(Station::query()->count())->toBe(1);
 });
+
+test('deleting the last station of a page falls back to a page that still exists', function () {
+    collect(range(0, 14))->each(fn (int $i) => Station::factory()->create(['name' => sprintf('Station %02d', $i)]));
+    $last = Station::factory()->create(['name' => 'Station 99']);
+
+    Livewire::test('admin::stations.index')
+        ->call('setPage', 2)
+        ->call('delete', $last->id)
+        ->assertSee('Station 00')
+        ->assertDontSee('No stations yet.');
+});

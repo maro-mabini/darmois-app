@@ -133,7 +133,36 @@ test('says how many tie lines could not be read', function () {
             'LINE: 1, BEARING: NORTH, DISTANCE: 50 M.',
             'LINE: 2, BEARING: N. 45 degree, E, DISTANCE: 100 M.',
         ]))
-        ->assertSee('1 of the 2 lines written');
+        ->assertSee('1 of the 2 lines written')
+        ->assertSee('could not be read, so it is')
+        ->assertSee('not on the plot.');
+});
+
+test('names the row that could not be read so it can be corrected', function () {
+    Livewire::test('admin::plotter.index')
+        ->set('raw_text', implode("\n", [
+            'LINE: 1, BEARING: N. 45 degree, E, DISTANCE: 100 M.',
+            'LINE: 2, BEARING: NORTH, DISTANCE: 50 M.',
+            'LINE: 3, BEARING: S. 0 degree, E, DISTANCE: 100 M.',
+        ]))
+        ->assertSee('Row 2')
+        ->assertSee('line 2')
+        ->assertSee('The bearing could not be read.')
+        ->assertSee('LINE: 2, BEARING: NORTH, DISTANCE: 50 M.');
+});
+
+test('lists every unreadable row rather than only the count', function () {
+    Livewire::test('admin::plotter.index')
+        ->set('raw_text', implode("\n", [
+            'LINE: 1, BEARING: NORTH, DISTANCE: 50 M.',
+            'LINE: 2, BEARING: N. 45 degree, E, DISTANCE: 100 M.',
+            '3-4 N. 00 52 W',
+        ]))
+        ->assertSee('2 of the 3 lines written')
+        ->assertSee('could not be read, so they are')
+        ->assertSee('Row 1')
+        ->assertSee('Row 3')
+        ->assertSee('No bearing and distance could be read on this row.');
 });
 
 test('reports a description that does not close on itself', function () {

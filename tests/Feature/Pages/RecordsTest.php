@@ -96,6 +96,20 @@ test('paginates the records fifteen to a page', function () {
         ->assertSee('Owner 15');
 });
 
+test('deleting the last record of a page falls back to a page that still exists', function () {
+    $records = collect(range(0, 15))->map(fn (int $day) => RecordsOwner::factory()->create([
+        'owner_name' => sprintf('Owner %02d', $day),
+        'created_at' => now()->subDays($day),
+    ]));
+
+    // The oldest record sits alone on the second page.
+    Livewire::test('admin::records.index')
+        ->call('setPage', 2)
+        ->call('delete', $records->last()->id)
+        ->assertSee('Owner 00')
+        ->assertDontSee('No records yet.');
+});
+
 test('links to a record with wire:navigate instead of calling navigate on the component', function () {
     $record = RecordsOwner::factory()->create();
 

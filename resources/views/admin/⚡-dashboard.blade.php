@@ -162,7 +162,7 @@ new class extends Component
 };
 ?>
 
-<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+<div class="px-4 py-10 sm:px-6 lg:px-8">
     <header class="sm:flex sm:items-end sm:justify-between">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
@@ -297,7 +297,7 @@ new class extends Component
                     </div>
                 </div>
             @else
-                <div class="overflow-x-auto">
+                <div class="scroll-hover overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-100 text-sm dark:divide-gray-800">
                         <thead>
                             <tr class="text-left text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-300">

@@ -7,17 +7,17 @@ new class extends Component {
 };
 ?>
 
-<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+<div class="px-4 py-10 sm:px-6 lg:px-8">
     <header>
         <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
             Settings
         </h1>
-        <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-300">
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-300">
             Every configuration the records and the plotter are filed under, in one place.
         </p>
     </header>
 
-    <div class="mt-8 grid gap-6 sm:grid-cols-2">
+    <div class="mt-8 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900">
         @php
             $sections = [
                 [
@@ -57,27 +57,29 @@ new class extends Component {
             <a
                 href="{{ route($section['route']) }}"
                 wire:navigate
-                class="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition duration-200 hover:border-brand-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-brand-500"
+                @class([
+                    'group flex items-center gap-4 px-4 py-3.5 transition hover:bg-gray-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 dark:hover:bg-white/5',
+                    'border-b border-gray-200 dark:border-gray-800' => ! $loop->last,
+                ])
             >
-                <span class="flex items-center gap-3">
-                    <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 transition group-hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:group-hover:bg-brand-500/20">
-                        <svg class="size-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            {!! $section['icon'] !!}
-                        </svg>
-                    </span>
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
+                    <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        {!! $section['icon'] !!}
+                    </svg>
+                </span>
 
-                    <h2 class="text-sm font-semibold text-gray-900 dark:text-white">
+                <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium text-gray-900 dark:text-white">
                         {{ $section['label'] }}
-                    </h2>
+                    </span>
+                    <span class="mt-0.5 block text-sm text-gray-500 dark:text-gray-400">
+                        {{ $section['description'] }}
+                    </span>
                 </span>
 
-                <p class="mt-3 text-sm text-gray-500 dark:text-gray-400">
-                    {{ $section['description'] }}
-                </p>
-
-                <span class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand-600 group-hover:underline dark:text-brand-300">
-                    Manage<span aria-hidden="true"> &rarr;</span>
-                </span>
+                <svg class="size-4 shrink-0 text-gray-400 transition group-hover:translate-x-0.5 group-hover:text-gray-600 dark:text-gray-500 dark:group-hover:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                </svg>
             </a>
         @endforeach
     </div>

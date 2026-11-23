@@ -7,10 +7,24 @@
     'required' => false,
     'hint' => null,
     'placeholder' => 'Choose a date',
+    'errorKeys' => [],
+    'value' => null,
+    'save' => null,
+    'args' => [],
 ])
 
 @php
     $now = now();
+
+    /*
+     * Built here rather than with an @if inside the tag: Livewire compiles a
+     * conditional into block markers, and those markers are invalid between
+     * an element's attributes, which leaves the tag unterminated and drops
+     * the directive.
+     */
+    $adoptAttribute = $save === null
+        ? 'x-effect="adopt($wire.'.$name.')"'
+        : "x-init=\"adopt(".(filled($value) ? "'".$value."'" : 'null').')"';
 @endphp
 
 {{--
@@ -31,12 +45,17 @@
     selection is not: it is read back from the Livewire property with an x-effect,
     so opening the form for a different file shows that file's date rather than
     whatever the last one browsed to.
+
+    Two ways to persist a pick. A field bound to a Livewire property leaves that
+    property set; a field that saves on the spot passes `save`, the method to
+    call, and `args`, the arguments that come before the date.
 --}}
 <x-form.field
     :label="$label ?? 'Date'"
     :name="$name"
     :required="$required"
     :hint="$hint"
+    :error-keys="$errorKeys"
 >
     <div
         x-data="{
@@ -48,6 +67,8 @@
             thisMonth: {{ (int) $now->month }},
             thisYear: {{ (int) $now->year }},
             name: @js($name),
+            saveMethod: @js($save),
+            saveArgs: @js($args),
 
             open: false,
             view: 'days',
@@ -168,6 +189,20 @@
                 return this.selected === this.iso(day);
             },
 
+            /*
+             * The chosen month and year come from `selected`, not from the
+             * Livewire property: a save-on-the-spot field has no property to
+             * read, and a name like received-on-electronic_title would be
+             * parsed as a subtraction if it were written as $wire.<name>.
+             */
+            isSelectedMonth(month) {
+                return Number(this.selected.split('-')[1]) === month;
+            },
+
+            isSelectedYear(year) {
+                return Number(this.selected.split('-')[0]) === year;
+            },
+
             isToday(day) {
                 return this.browseYear === this.thisYear
                     && this.browseMonth === this.thisMonth
@@ -250,15 +285,32 @@
             /*
              * $set is deferred. Nothing on the server needs to hear about a date
              * until the form is submitted, and the x-effect reads the new value
-             * straight back out of the reactive copy.
+             * straight back out of the reactive copy. A field that saves on the
+             * spot calls its method instead, with the date as the last argument.
              */
             pick(day) {
-                this.$wire.$set(this.name, this.iso(day), false);
+                const value = this.iso(day);
+
+                if (this.saveMethod) {
+                    this.$wire.call(this.saveMethod, ...this.saveArgs, value);
+                    this.selected = value;
+                    this.display = this.label(this.browseMonth, day, this.browseYear);
+                } else {
+                    this.$wire.$set(this.name, value, false);
+                }
+
                 this.open = false;
             },
 
             clear() {
-                this.$wire.$set(this.name, '', false);
+                if (this.saveMethod) {
+                    this.$wire.call(this.saveMethod, ...this.saveArgs, '');
+                    this.selected = '';
+                    this.display = '';
+                } else {
+                    this.$wire.$set(this.name, '', false);
+                }
+
                 this.open = false;
             },
 
@@ -292,7 +344,7 @@
                 this.open = false;
             },
         }"
-        x-effect="adopt($wire.{{ $name }})"
+        {!! $adoptAttribute !!}
         x-on:keydown.escape="onEscape($event)"
     >
         <button
@@ -421,7 +473,7 @@
                         type="button"
                         x-on:click="pickMonth(Number(number))"
                         x-text="month"
-                        :class="Number($wire.{{ $name }}?.split('-')[1]) === Number(number)
+                        :class="isSelectedMonth(Number(number))
                             ? 'bg-brand-600 text-white'
                             : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10'"
                         class="rounded-lg px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
@@ -435,7 +487,7 @@
                         type="button"
                         x-on:click="pickYear(year)"
                         x-text="year"
-                        :class="Number($wire.{{ $name }}?.split('-')[0]) === year
+                        :class="isSelectedYear(year)
                             ? 'bg-brand-600 text-white'
                             : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10'"
                         class="rounded-lg px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"

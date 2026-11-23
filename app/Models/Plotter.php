@@ -27,6 +27,17 @@ class Plotter extends Model
     use HasFactory;
 
     /**
+     * How a line number is announced on the page: "LINE: 7".
+     */
+    protected const ANNOUNCED_LINE = '/LINE\s*:\s*(\d+)/iu';
+
+    /**
+     * A row written as a corner pair, "0-1", which announces a tie line of its
+     * own without ever naming a line number.
+     */
+    protected const CORNER_ROW = '/^\s*\d+\s*-\s*\d+\s+\S/mu';
+
+    /**
      * Read the technical description into tie lines.
      *
      * Two shapes of entry are read, each taken one line at a time in the order
@@ -48,16 +59,48 @@ class Plotter extends Model
      *
      * Entries whose bearing or distance cannot be read are dropped;
      * tieLines() returns only the lines the plot can be built from, while
-     * declaredLineCount() reports how many the description claimed to hold.
+     * unreadableLines() names the rows that were dropped and why.
      *
      * @return array<int, array{number: int, bearing: string, azimuth: float, distance: float, unit: string}>
      */
     public function tieLines(): array
     {
+        return $this->readDescription()['lines'];
+    }
+
+    /**
+     * The lines the description announces but which could not be read.
+     *
+     * This is what the plotter page lists when the drawing comes up short: the
+     * row number as the description is written in the form, the text of the row
+     * itself, and what was missing from it. Nothing here is guessed at -- a row
+     * is only listed when it announces a tie line (through a line number or a
+     * corner pair) or carries an entry whose bearing or distance could not be
+     * turned into a direction and a length.
+     *
+     * @return list<array{row: int, number: int|null, text: string, reason: string}>
+     */
+    public function unreadableLines(): array
+    {
+        return $this->readDescription()['unreadable'];
+    }
+
+    /**
+     * Sort every row of the description into the lines that can be plotted and
+     * the ones that cannot, in a single pass.
+     *
+     * @return array{
+     *     lines: array<int, array{number: int, bearing: string, azimuth: float, distance: float, unit: string}>,
+     *     unreadable: list<array{row: int, number: int|null, text: string, reason: string}>
+     * }
+     */
+    protected function readDescription(): array
+    {
         $lines = [];
+        $unreadable = [];
         $position = 0;
 
-        foreach (preg_split('/\R/u', $this->raw_text) ?: [] as $row) {
+        foreach (preg_split('/\R/u', $this->raw_text) ?: [] as $index => $row) {
             if (trim($row) === '') {
                 continue;
             }
@@ -68,6 +111,19 @@ class Plotter extends Model
                 $entries = $this->cornerEntries($row);
             }
 
+            if ($entries === []) {
+                if ($this->announcesTieLine($row)) {
+                    $unreadable[] = [
+                        'row' => $index + 1,
+                        'number' => $this->announcedNumber($row),
+                        'text' => trim($row),
+                        'reason' => 'No bearing and distance could be read on this row.',
+                    ];
+                }
+
+                continue;
+            }
+
             foreach ($entries as $entry) {
                 $position++;
 
@@ -75,6 +131,19 @@ class Plotter extends Model
                 $distance = $this->distance($entry['distance']);
 
                 if ($azimuth === null || $distance === null) {
+                    $unreadable[] = [
+                        'row' => $index + 1,
+                        // Only a number the page actually writes is reported; the
+                        // fallback below is a plot-order position, not a label.
+                        'number' => $entry['number'],
+                        'text' => trim($row),
+                        'reason' => match (true) {
+                            $azimuth === null && $distance === null => 'The bearing and the distance could not be read.',
+                            $azimuth === null => 'The bearing could not be read.',
+                            default => 'The distance could not be read.',
+                        },
+                    ];
+
                     continue;
                 }
 
@@ -88,7 +157,27 @@ class Plotter extends Model
             }
         }
 
-        return $lines;
+        return ['lines' => $lines, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * Whether a row is written as a tie line, by the same two shapes
+     * declaredLineCount() counts.
+     */
+    protected function announcesTieLine(string $row): bool
+    {
+        return preg_match(self::ANNOUNCED_LINE, $row) === 1
+            || preg_match(self::CORNER_ROW, $row) === 1;
+    }
+
+    /**
+     * The line number a row announces, or null when it announces none.
+     */
+    protected function announcedNumber(string $row): ?int
+    {
+        return preg_match(self::ANNOUNCED_LINE, $row, $match) === 1
+            ? (int) $match[1]
+            : null;
     }
 
     /**
@@ -228,8 +317,8 @@ class Plotter extends Model
      */
     public function declaredLineCount(): int
     {
-        $keywordLines = (int) preg_match_all('/LINE\s*:\s*\d+/iu', $this->raw_text);
-        $cornerLines = (int) preg_match_all('/^\s*\d+\s*-\s*\d+\s+\S/mu', $this->raw_text);
+        $keywordLines = (int) preg_match_all(self::ANNOUNCED_LINE, $this->raw_text);
+        $cornerLines = (int) preg_match_all(self::CORNER_ROW, $this->raw_text);
 
         return $keywordLines + $cornerLines;
     }

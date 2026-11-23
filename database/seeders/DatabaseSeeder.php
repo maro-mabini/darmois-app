@@ -26,6 +26,7 @@ class DatabaseSeeder extends Seeder
             RecordTypeSeeder::class,
             OwnerTypeSeeder::class,
             RecordsOwnerSeeder::class,
+            ClearanceSeeder::class,
         ]);
     }
 }

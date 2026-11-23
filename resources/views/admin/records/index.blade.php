@@ -199,6 +199,7 @@ new class extends Component {
         // page before it.
         if ($records->isEmpty() && $records->currentPage() > 1) {
             $this->setPage($records->lastPage());
+            unset($this->records);
         }
 
         $this->dispatch('modal-saved', 'record-delete');
@@ -589,8 +590,13 @@ new class extends Component {
 };
 ?>
 
-<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-    <header class="sm:flex sm:items-end sm:justify-between">
+{{--
+    The page fills <main> edge to edge. From lg it is exactly one viewport
+    tall, with the table taking whatever height the header and filters leave,
+    so rows scroll inside the card instead of pushing the whole page down.
+--}}
+<div class="flex flex-col px-4 py-8 sm:px-6 lg:h-dvh lg:px-8 lg:py-6">
+    <header class="shrink-0 sm:flex sm:items-end sm:justify-between">
         <div>
             <h1 class="text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
                 Records
@@ -628,7 +634,7 @@ new class extends Component {
         </div>
     </header>
 
-    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mt-8 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="relative sm:w-80">
             <label for="record-search" class="sr-only">Search records</label>
 
@@ -673,9 +679,9 @@ new class extends Component {
         </div>
     </div>
 
-    <div class="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+    <div class="scroll-hover mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm lg:min-h-0 lg:flex-1 lg:overflow-y-auto dark:border-gray-800 dark:bg-gray-900">
         <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
-            <thead class="bg-gray-50 dark:bg-gray-950">
+            <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-gray-950">
                 <tr>
                     <th scope="col" class="w-10 py-3 pl-4 pr-1">
                         <span class="sr-only">Show files</span>
@@ -871,7 +877,7 @@ new class extends Component {
     </div>
 
     @if ($this->records->hasPages())
-        <div class="mt-6">
+        <div class="mt-4 shrink-0">
             {{ $this->records->links() }}
         </div>
     @endif

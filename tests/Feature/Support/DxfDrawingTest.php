@@ -30,18 +30,25 @@ test('writes a drawing file a CAD application can open', function () {
 
     expect($dxf)
         ->toContain("0\r\nSECTION\r\n2\r\nHEADER")
-        ->toContain('AC1015')
+        ->toContain('AC1009')
         ->toContain("0\r\nSECTION\r\n2\r\nTABLES")
         ->toContain("0\r\nSECTION\r\n2\r\nENTITIES")
         ->toEndWith("0\r\nEOF\r\n");
+
+    // POLYLINE/VERTEX/SEQEND is the only polyline R12 knows; LWPOLYLINE and
+    // the R2000 subclass markers it needs do not exist there.
+    expect($dxf)
+        ->not->toContain('LWPOLYLINE')
+        ->not->toContain('AcDbPolyline');
 });
 
 test('draws the parcel as a closed boundary with a dimension on every side', function () {
     $dxf = DxfDrawing::fromPlotter(dxfSquare());
 
     expect($dxf)
-        // Four corners, closed flag set.
-        ->toContain("0\r\nLWPOLYLINE\r\n8\r\nBOUNDARY\r\n90\r\n4\r\n70\r\n1")
+        // Four vertices, closed flag set, terminated the R12 way.
+        ->toContain("0\r\nPOLYLINE\r\n8\r\nBOUNDARY\r\n66\r\n1\r\n70\r\n1")
+        ->toContain("0\r\nSEQEND\r\n8\r\nBOUNDARY")
         // The square runs 100 units east, 100 south, 100 west and home again.
         ->toContain("10\r\n0\r\n20\r\n0")
         ->toContain("10\r\n100\r\n20\r\n0")
@@ -50,6 +57,8 @@ test('draws the parcel as a closed boundary with a dimension on every side', fun
         // One label per tie line.
         ->toContain("1\r\n100 M")
         ->not->toContain('Does not close');
+
+    expect(substr_count($dxf, "0\r\nVERTEX\r\n8\r\nBOUNDARY"))->toBe(4);
 });
 
 test('writes the parcel details into the title block', function () {
@@ -75,8 +84,12 @@ test('reports a description that does not close on the drawing', function () {
     // An open boundary is a polyline without the closed flag, and the gap is
     // written out rather than drawn as if it were a surveyed side.
     expect($dxf)
-        ->toContain("0\r\nLWPOLYLINE\r\n8\r\nBOUNDARY\r\n90\r\n2\r\n70\r\n0")
+        ->toContain("0\r\nPOLYLINE\r\n8\r\nBOUNDARY\r\n66\r\n1\r\n70\r\n0")
         ->toContain('Does not close: 100 M apart');
+
+    // Start and end of the one surveyed side, and no more: the gap is reported,
+    // not drawn as a side of its own.
+    expect(substr_count($dxf, "0\r\nVERTEX\r\n8\r\nBOUNDARY"))->toBe(2);
 });
 
 test('names the file after the parcel', function () {

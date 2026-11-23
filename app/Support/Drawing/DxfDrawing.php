@@ -13,7 +13,10 @@ use InvalidArgumentException;
  * The file is written by hand rather than through a library because what the
  * plotter page already knows -- corners in survey units, one dimension per tie
  * line, the parcel's own metadata -- is almost exactly what a DXF needs. The
- * written flavour is AC1015 (AutoCAD 2000), which every reader in use accepts.
+ * written flavour is AC1009 (AutoCAD R12), the one version that needs neither
+ * handles nor subclass markers, so a file built by hand is complete rather than
+ * merely close: a reader that asks for the R2000 markers rejects AC1015 output
+ * like this outright. R12 is also still opened by AutoCAD, LibreCAD and QCAD.
  */
 class DxfDrawing
 {
@@ -86,7 +89,6 @@ class DxfDrawing
 
         $pieces = [
             ...self::section('HEADER', self::header(
-                unit: $unit,
                 minX: $minX,
                 maxX: max($maxX, $minX + $titleWidth),
                 minY: $titleBottom,
@@ -231,17 +233,18 @@ class DxfDrawing
     }
 
     /**
-     * The HEADER section, which also tells the reader what the units are and
-     * how far the drawing reaches.
+     * The HEADER section, which tells the reader the version and how far the
+     * drawing reaches.
+     *
+     * R12 knows no $INSUNITS: the unit is written on each dimension label and
+     * in the title block instead of being a property of the drawing.
      *
      * @return array<int, string>
      */
-    private static function header(string $unit, float $minX, float $maxX, float $minY, float $maxY): array
+    private static function header(float $minX, float $maxX, float $minY, float $maxY): array
     {
         return [
-            '9', '$ACADVER', '1', 'AC1015',
-            '9', '$INSUNITS', '70', self::unitsCode($unit),
-            '9', '$MEASUREMENT', '70', self::unitsCode($unit) === '2' ? '0' : '1',
+            '9', '$ACADVER', '1', 'AC1009',
             '9', '$LUNITS', '70', '2',
             '9', '$EXTMIN', '10', self::number($minX), '20', self::number($minY), '30', '0.0',
             '9', '$EXTMAX', '10', self::number($maxX), '20', self::number($maxY), '30', '0.0',
@@ -284,25 +287,40 @@ class DxfDrawing
     }
 
     /**
+     * One polyline, in the shape R12 understands: POLYLINE, one VERTEX per
+     * point, then SEQEND. LWPOLYLINE only exists from R14 on, and the R12
+     * reader has no LWPOLYLINE class to fall back to.
+     *
      * @param  array<int, array{x: float, y: float}>  $points
      * @return array<int, string>
      */
     private static function polyline(string $layer, array $points, bool $closed): array
     {
         $entities = [
-            '0', 'LWPOLYLINE',
+            '0', 'POLYLINE',
             '8', $layer,
-            '90', (string) count($points),
+            '66', '1',
             '70', $closed ? '1' : '0',
-            '43', '0.0',
+            '10', '0.0', '20', '0.0', '30', '0.0',
         ];
 
         foreach ($points as $point) {
+            $entities[] = '0';
+            $entities[] = 'VERTEX';
+            $entities[] = '8';
+            $entities[] = $layer;
             $entities[] = '10';
             $entities[] = self::number($point['x']);
             $entities[] = '20';
             $entities[] = self::number($point['y']);
+            $entities[] = '30';
+            $entities[] = '0.0';
         }
+
+        $entities[] = '0';
+        $entities[] = 'SEQEND';
+        $entities[] = '8';
+        $entities[] = $layer;
 
         return $entities;
     }
@@ -371,15 +389,6 @@ class DxfDrawing
         }
 
         return round($angle, 2);
-    }
-
-    /**
-     * Survey units as a DXF $INSUNITS code: feet when the description measures
-     * in feet, metres for everything else.
-     */
-    private static function unitsCode(string $unit): string
-    {
-        return preg_match('/F(T|EET)?\b/i', $unit) === 1 ? '2' : '6';
     }
 
     /**

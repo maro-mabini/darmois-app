@@ -127,7 +127,7 @@ new class extends Component {
 };
 ?>
 
-<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+<div class="px-4 py-10 sm:px-6 lg:px-8">
     <a
         href="{{ route('admin.settings.index') }}"
         wire:navigate
@@ -187,7 +187,7 @@ new class extends Component {
                 </div>
             </div>
 
-            <div class="mt-5 overflow-x-auto">
+            <div class="scroll-hover mt-5 overflow-x-auto">
                 <table class="min-w-full text-sm">
                     <thead>
                         <tr class="text-left text-xs font-medium tracking-wide text-gray-500 uppercase dark:text-gray-400">

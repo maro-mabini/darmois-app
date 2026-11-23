@@ -229,7 +229,7 @@
             role="listbox"
             x-ref="list"
             x-bind:style="{ maxHeight: listMaxHeight }"
-            class="overflow-y-auto p-1"
+            class="scroll-hover overflow-y-auto p-1"
         >
             <template x-for="(option, index) in filtered()" :key="option.id">
                 <li

@@ -125,6 +125,7 @@ new class extends Component {
         // page before it.
         if ($stations->isEmpty() && $stations->currentPage() > 1) {
             $this->setPage($stations->lastPage());
+            unset($this->stations);
         }
 
         $this->dispatch('modal-saved', 'station-delete');
@@ -149,7 +150,7 @@ new class extends Component {
 };
 ?>
 
-<div class="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+<div class="px-4 py-10 sm:px-6 lg:px-8">
     <a
         href="{{ route('admin.settings.index') }}"
         wire:navigate
@@ -180,7 +181,7 @@ new class extends Component {
         </button>
     </header>
 
-    <div class="mt-8 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
+    <div class="scroll-hover mt-8 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-gray-800">
             <thead class="bg-gray-50 dark:bg-gray-950">
                 <tr>
