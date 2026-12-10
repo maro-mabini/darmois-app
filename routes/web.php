@@ -29,3 +29,5 @@ Route::livewire('/settings/owner-types', 'admin::owner-types.index')->name('admi
 Route::livewire('/settings/locations', 'admin::locations.index')->name('admin.locations.index');
 
 Route::livewire('/settings/stations', 'admin::stations.index')->name('admin.stations.index');
+
+Route::livewire('/settings/staff', 'admin::staff.index')->name('admin.staff.index');

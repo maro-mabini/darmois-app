@@ -6,7 +6,6 @@ use App\Enums\ClearanceStage;
 use App\Models\ClearanceApplication;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -20,9 +19,20 @@ new class extends Component {
      */
     private const EARLIEST_YEAR = 1850;
 
-    public string $transferor_name = '';
+    /**
+     * Who is transferring. A transfer can name several owners, so this is a
+     * list; the modal starts with one blank row.
+     *
+     * @var array<int, string>
+     */
+    public array $transferors = [''];
 
-    public string $transferee_name = '';
+    /**
+     * Who is receiving. Read the same way as the transferors.
+     *
+     * @var array<int, string>
+     */
+    public array $transferees = [''];
 
     public string $title_number = '';
 
@@ -115,12 +125,55 @@ new class extends Component {
     }
 
     /**
+     * Add a blank transferor row.
+     */
+    public function addTransferor(): void
+    {
+        $this->transferors[] = '';
+    }
+
+    /**
+     * Drop one transferor row, keeping the rows that are left numbered from 0.
+     */
+    public function removeTransferor(int $index): void
+    {
+        $this->transferors = $this->withoutName($this->transferors, $index);
+    }
+
+    /**
+     * Add a blank transferee row.
+     */
+    public function addTransferee(): void
+    {
+        $this->transferees[] = '';
+    }
+
+    /**
+     * Drop one transferee row, keeping the rows that are left numbered from 0.
+     */
+    public function removeTransferee(int $index): void
+    {
+        $this->transferees = $this->withoutName($this->transferees, $index);
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     * @return array<int, string>
+     */
+    private function withoutName(array $names, int $index): array
+    {
+        unset($names[$index]);
+
+        return array_values($names) ?: [''];
+    }
+
+    /**
      * Reset the form so it is ready to open an application.
      */
     public function startCreate(): void
     {
-        $this->transferor_name = '';
-        $this->transferee_name = '';
+        $this->transferors = [''];
+        $this->transferees = [''];
         $this->title_number = '';
         $this->tax_declaration_number = '';
         $this->survey_number = '';
@@ -137,28 +190,26 @@ new class extends Component {
      */
     public function saveApplication(): void
     {
-        try {
-            $validated = $this->validate([
-                'transferor_name' => ['required', 'string', 'max:255'],
-                'transferee_name' => ['required', 'string', 'max:255'],
-                'title_number' => ['nullable', 'string', 'max:255'],
-                'tax_declaration_number' => ['nullable', 'string', 'max:255'],
-                'survey_number' => ['nullable', 'string', 'max:255'],
-                'lot_number' => ['nullable', 'string', 'max:255'],
-                'location' => ['nullable', 'string', 'max:255'],
-                'area_hectares' => ['required', 'numeric', 'min:0.0001', 'max:9999'],
-                'filed_on' => ['required', 'date_format:Y-m-d'],
-            ]);
-        } catch (ValidationException $exception) {
-            $this->dispatch('modal-open', 'application-form');
-
-            throw $exception;
-        }
+        $validated = $this->validate([
+            'transferors' => ['required', 'array', 'min:1'],
+            'transferees' => ['required', 'array', 'min:1'],
+            'transferors.*' => ['required', 'string', 'max:255'],
+            'transferees.*' => ['required', 'string', 'max:255'],
+            'title_number' => ['nullable', 'string', 'max:255'],
+            'tax_declaration_number' => ['nullable', 'string', 'max:255'],
+            'survey_number' => ['nullable', 'string', 'max:255'],
+            'lot_number' => ['nullable', 'string', 'max:255'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'area_hectares' => ['required', 'numeric', 'min:0.0001', 'max:9999'],
+            'filed_on' => ['required', 'date_format:Y-m-d'],
+        ]);
 
         $application = ClearanceApplication::query()->create([
             'reference' => $this->nextReference(),
-            'transferor_name' => $validated['transferor_name'],
-            'transferee_name' => $validated['transferee_name'],
+            // The model writes the first name into `transferor_name` and keeps
+            // the whole list, so the queue and the heading can read one column.
+            'transferors' => ClearanceApplication::cleanNames($validated['transferors']),
+            'transferees' => ClearanceApplication::cleanNames($validated['transferees']),
             // A blank number is stored as null, not as an empty string, so
             // "has a title" stays a single question to ask of the column.
             'title_number' => $this->nullWhenBlank($validated['title_number'] ?? null),
@@ -171,7 +222,7 @@ new class extends Component {
             'filed_on' => $validated['filed_on'],
         ]);
 
-        $this->reset('transferor_name', 'transferee_name', 'title_number', 'tax_declaration_number', 'survey_number', 'lot_number', 'location', 'area_hectares', 'filed_on');
+        $this->reset('transferors', 'transferees', 'title_number', 'tax_declaration_number', 'survey_number', 'lot_number', 'location', 'area_hectares', 'filed_on');
         $this->resetValidation();
 
         $this->dispatch('modal-saved', 'application-form');
@@ -237,6 +288,10 @@ new class extends Component {
                     $query->whereRaw("reference LIKE ? ESCAPE '\\'", [$term])
                         ->orWhereRaw("transferor_name LIKE ? ESCAPE '\\'", [$term])
                         ->orWhereRaw("transferee_name LIKE ? ESCAPE '\\'", [$term])
+                        // The full party lists, so a co-owner who is not the first
+                        // name is still found.
+                        ->orWhereRaw("transferors LIKE ? ESCAPE '\\'", [$term])
+                        ->orWhereRaw("transferees LIKE ? ESCAPE '\\'", [$term])
                         ->orWhereRaw("title_number LIKE ? ESCAPE '\\'", [$term]);
                 });
             })
@@ -402,16 +457,23 @@ new class extends Component {
                             </a>
                         </td>
                         <td class="px-4 py-3 text-gray-600 dark:text-gray-300">
-                            <span class="block text-gray-900 dark:text-white">{{ $application->transferor_name }}</span>
-                            <span class="block text-xs text-gray-500 dark:text-gray-400">to {{ $application->transferee_name }}</span>
+                            <span class="block text-gray-900 dark:text-white">{{ $application->transferorsLabel() }}</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400">to {{ $application->transfereesLabel() }}</span>
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-300">
-                            <span class="block">{{ $application->title_number ?? 'Untitled' }}</span>
-                            <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $application->formattedArea() }} ha</span>
+                            {{-- The parcel line is the way into Form No. 1, where it is edited. --}}
+                            <a
+                                href="{{ route('admin.clearance.show', $application) }}"
+                                wire:navigate
+                                class="block rounded-md hover:text-brand-700 dark:hover:text-brand-300"
+                            >
+                                <span class="block hover:underline">{{ $application->title_number ?? 'Untitled' }}</span>
+                                <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $application->formattedArea() }} ha</span>
 
-                            @if (($landNumbers = $application->landNumbers()) !== null)
-                                <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $landNumbers }}</span>
-                            @endif
+                                @if (($landNumbers = $application->landNumbers()) !== null)
+                                    <span class="block text-xs text-gray-500 dark:text-gray-400">{{ $landNumbers }}</span>
+                                @endif
+                            </a>
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap">
                             <span class="inline-flex rounded-md bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
@@ -467,18 +529,35 @@ new class extends Component {
     <x-modal
         id="application-form"
         title="New clearance application"
-        description="One application covers one transfer of one parcel. Its two LTC forms open next."
+        description="One application covers one transfer of one parcel. Its two LTC forms open next, and the details entered here carry into both."
     >
         <form id="application-form-element" wire:submit="saveApplication" class="space-y-5">
             <div class="grid gap-5 sm:grid-cols-2">
-                <x-form.field label="Transferor" name="transferor_name" required>
-                    <x-form.input name="transferor_name" autocomplete="off" />
-                </x-form.field>
+                <x-form.names
+                    label="Transferors"
+                    name="transferors"
+                    :items="$transferors"
+                    add-method="addTransferor"
+                    remove-method="removeTransferor"
+                    add-label="Add another transferor"
+                    required
+                />
 
-                <x-form.field label="Transferee" name="transferee_name" required>
-                    <x-form.input name="transferee_name" autocomplete="off" />
-                </x-form.field>
+                <x-form.names
+                    label="Transferees"
+                    name="transferees"
+                    :items="$transferees"
+                    add-method="addTransferee"
+                    remove-method="removeTransferee"
+                    add-label="Add another transferee"
+                    required
+                />
             </div>
+
+            <p class="text-sm text-gray-500 dark:text-gray-300">
+                The landholding can be completed here or later on LTC Form No. 1: both edit the same
+                record, and it is what LTC Form No. 2 certifies and prints.
+            </p>
 
             <div class="grid gap-5 sm:grid-cols-2">
                 <x-form.field label="Title number" name="title_number">

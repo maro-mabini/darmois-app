@@ -22,8 +22,16 @@
     `dialog` ref into one shared object, and `$refs.dialog` ends up pointing at
     the last modal in the document. Two x-modals on one page (the record page
     has a record form and a file form) would then open and close each other.
+
+    wire:ignore.self is the other load-bearing attribute. Opening the dialog sets
+    the `open` attribute on the element, but the server's HTML for it never has
+    one, so a morph after any Livewire round trip would strip it and silently
+    close the dialog -- a failed form submit would vanish with its errors still
+    unseen. Ignoring the element itself (not its children) keeps whatever
+    showModal() set on it while the form and its errors inside still update.
 --}}
 <dialog
+    wire:ignore.self
     x-data
     x-ref="dialog"
     x-on:modal-open.window="if ($event.detail === @js($id) && ! $refs.dialog.open) $refs.dialog.showModal()"

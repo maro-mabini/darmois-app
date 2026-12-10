@@ -19,8 +19,14 @@
     by dispatching 'modal-saved' once the delete actually succeeded, so a refused
     delete (an owner type still in use, say) leaves the dialog open with the
     reason on screen.
+
+    wire:ignore.self keeps that promise: showModal() sets an `open` attribute the
+    server HTML does not carry, and a morph after the refused request would strip
+    it and close the very dialog that was meant to stay open. Ignoring the
+    element itself leaves its children free to update.
 --}}
 <dialog
+    wire:ignore.self
     x-data="{ pending: null, label: '', busy: false }"
     x-ref="dialog"
     x-on:modal-open.window="if ($event.detail?.id === @js($id)) { pending = $event.detail.payload.id; label = $event.detail.payload.label; busy = false; if (! $refs.dialog.open) $refs.dialog.showModal() }"

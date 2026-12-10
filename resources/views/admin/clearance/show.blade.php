@@ -34,9 +34,18 @@ new class extends Component {
 
     public ClearanceApplication $application;
 
-    public string $transferor_name = '';
+    /**
+     * The parties as editable rows. A transfer can name several owners on
+     * either side, so both are lists rather than a single name.
+     *
+     * @var array<int, string>
+     */
+    public array $transferors = [''];
 
-    public string $transferee_name = '';
+    /**
+     * @var array<int, string>
+     */
+    public array $transferees = [''];
 
     public string $title_number = '';
 
@@ -444,12 +453,55 @@ new class extends Component {
     }
 
     /**
+     * Add a blank transferor row.
+     */
+    public function addTransferor(): void
+    {
+        $this->transferors[] = '';
+    }
+
+    /**
+     * Drop one transferor row, keeping the rows that are left numbered from 0.
+     */
+    public function removeTransferor(int $index): void
+    {
+        $this->transferors = $this->withoutName($this->transferors, $index);
+    }
+
+    /**
+     * Add a blank transferee row.
+     */
+    public function addTransferee(): void
+    {
+        $this->transferees[] = '';
+    }
+
+    /**
+     * Drop one transferee row, keeping the rows that are left numbered from 0.
+     */
+    public function removeTransferee(int $index): void
+    {
+        $this->transferees = $this->withoutName($this->transferees, $index);
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     * @return array<int, string>
+     */
+    private function withoutName(array $names, int $index): array
+    {
+        unset($names[$index]);
+
+        return array_values($names) ?: [''];
+    }
+
+    /**
      * Load the form with what is currently on file.
      */
     public function startEdit(): void
     {
-        $this->transferor_name = $this->application->transferor_name;
-        $this->transferee_name = $this->application->transferee_name;
+        $this->transferors = $this->application->transferorNames() ?: [''];
+        $this->transferees = $this->application->transfereeNames() ?: [''];
         $this->title_number = $this->application->title_number ?? '';
         $this->tax_declaration_number = $this->application->tax_declaration_number ?? '';
         $this->survey_number = $this->application->survey_number ?? '';
@@ -466,8 +518,10 @@ new class extends Component {
     public function saveEdit(): void
     {
         $validated = $this->validate([
-            'transferor_name' => ['required', 'string', 'max:255'],
-            'transferee_name' => ['required', 'string', 'max:255'],
+            'transferors' => ['required', 'array', 'min:1'],
+            'transferees' => ['required', 'array', 'min:1'],
+            'transferors.*' => ['required', 'string', 'max:255'],
+            'transferees.*' => ['required', 'string', 'max:255'],
             'title_number' => ['nullable', 'string', 'max:255'],
             'tax_declaration_number' => ['nullable', 'string', 'max:255'],
             'survey_number' => ['nullable', 'string', 'max:255'],
@@ -478,8 +532,8 @@ new class extends Component {
         ]);
 
         $this->application->update([
-            'transferor_name' => $validated['transferor_name'],
-            'transferee_name' => $validated['transferee_name'],
+            'transferors' => ClearanceApplication::cleanNames($validated['transferors']),
+            'transferees' => ClearanceApplication::cleanNames($validated['transferees']),
             'title_number' => $this->nullWhenBlank($validated['title_number'] ?? null),
             'tax_declaration_number' => $this->nullWhenBlank($validated['tax_declaration_number'] ?? null),
             'survey_number' => $this->nullWhenBlank($validated['survey_number'] ?? null),
@@ -933,7 +987,7 @@ new class extends Component {
             </div>
 
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-300">
-                {{ $application->transferor_name }} to {{ $application->transferee_name }}
+                {{ $application->transferorsLabel() }} to {{ $application->transfereesLabel() }}
                 &middot; {{ $application->title_number ?? 'Untitled' }}
                 &middot; {{ $application->formattedArea() }} ha
                 &middot; filed {{ $application->filed_on->toFormattedDateString() }}
@@ -1065,16 +1119,28 @@ new class extends Component {
             </div>
         </div>
 
-        <x-panel class="mt-6" title="Applicant and landholding" description="The parties, the parcel and the date the application was filed.">
+        <x-panel class="mt-6" title="Applicant and landholding" description="The parties, the parcel and the date the application was filed — the same record the application was opened with. A correction made here is what LTC Form No. 2 certifies and prints.">
             <form wire:submit="saveEdit" class="space-y-5">
                 <div class="grid gap-5 sm:grid-cols-2">
-                    <x-form.field label="Transferor" name="transferor_name" required>
-                        <x-form.input name="transferor_name" autocomplete="off" />
-                    </x-form.field>
+                    <x-form.names
+                        label="Transferors"
+                        name="transferors"
+                        :items="$transferors"
+                        add-method="addTransferor"
+                        remove-method="removeTransferor"
+                        add-label="Add another transferor"
+                        required
+                    />
 
-                    <x-form.field label="Transferee" name="transferee_name" required>
-                        <x-form.input name="transferee_name" autocomplete="off" />
-                    </x-form.field>
+                    <x-form.names
+                        label="Transferees"
+                        name="transferees"
+                        :items="$transferees"
+                        add-method="addTransferee"
+                        remove-method="removeTransferee"
+                        add-label="Add another transferee"
+                        required
+                    />
                 </div>
 
                 <div class="grid gap-5 sm:grid-cols-2">
@@ -1438,8 +1504,6 @@ new class extends Component {
                 <div class="mt-4 flex flex-wrap gap-3 sm:mt-0 sm:shrink-0">
                     <a
                         href="{{ route('admin.clearance.certificate', $application) }}"
-                        target="_blank"
-                        rel="noopener"
                         class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-xs hover:bg-gray-50 dark:border-gray-700 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
                     >
                         Print LTC Form No. 2
@@ -1469,17 +1533,17 @@ new class extends Component {
         <x-panel
             class="mt-6"
             title="Landholding certified"
-            description="Carried over from LTC Form No. 1, so the same parcel is certified here. Correct a value on Form No. 1 and it follows."
+            description="Carried over from the application and LTC Form No. 1 — one record, so the same parcel is certified here. Correct a value in either place and it follows."
         >
             <dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
                 <div>
                     <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Transferor</dt>
-                    <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->transferor_name }}</dd>
+                    <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->transferorsLabel() }}</dd>
                 </div>
 
                 <div>
                     <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Transferee</dt>
-                    <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->transferee_name }}</dd>
+                    <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->transfereesLabel() }}</dd>
                 </div>
 
                 <div>
@@ -1513,19 +1577,17 @@ new class extends Component {
                 </div>
             </dl>
 
-            <p class="mt-6 border-t border-gray-200 pt-4 text-sm leading-6 text-gray-600 dark:border-gray-800 dark:text-gray-300">
-                Registered in the name of <span class="font-medium text-gray-900 dark:text-white">{{ $application->transferor_name }}</span>,
-                covered by TCT/OCT No. <span class="font-medium text-gray-900 dark:text-white">{{ $application->title_number ?? '—' }}</span>,
-                Lot No. <span class="font-medium text-gray-900 dark:text-white">{{ $application->lot_number ?? '—' }}</span>,
-                Approved Survey Plan No. <span class="font-medium text-gray-900 dark:text-white">{{ $application->survey_number ?? '—' }}</span>,
-                with an area of <span class="font-medium text-gray-900 dark:text-white">{{ $application->formattedArea() }}</span> hectares,
-                located at <span class="font-medium text-gray-900 dark:text-white">{{ $application->location ?? '—' }}</span>,
-                or declared under Tax Declaration No. <span class="font-medium text-gray-900 dark:text-white">{{ $application->tax_declaration_number ?? '—' }}</span>.
-            </p>
-
             @if (blank($application->title_number) || blank($application->survey_number) || blank($application->lot_number) || blank($application->tax_declaration_number) || blank($application->location))
-                <p class="mt-3 text-sm text-amber-700 dark:text-amber-300">
-                    Some landholding details are still blank. Fill them in on Form No. 1 so nothing prints as a dash.
+                <p class="mt-4 flex flex-wrap items-baseline gap-x-2 text-sm text-amber-700 dark:text-amber-300">
+                    <span>Some landholding details are still blank. Fill them in on LTC Form No. 1 so nothing prints as a dash.</span>
+
+                    <button
+                        type="button"
+                        x-on:click="tab = 'form-1'"
+                        class="font-semibold underline underline-offset-2 hover:no-underline"
+                    >
+                        Go to LTC Form No. 1
+                    </button>
                 </p>
             @endif
         </x-panel>
@@ -1586,7 +1648,7 @@ new class extends Component {
 
             <p class="mt-6 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-white/5 dark:text-gray-300">
                 Issued this {{ $this->issueDay() }} day of {{ $this->issueDate()->format('F') }},
-                {{ $this->issueDate()->year }} at the DAR Municipal Office of Maco, Davao de Oro Province.
+                {{ $this->issueDate()->year }} at the DAR Municipal Office of Mabini, Davao de Oro Province.
             </p>
         </x-panel>
     </div>
@@ -1598,7 +1660,7 @@ new class extends Component {
     >
         <p class="text-sm text-gray-600 dark:text-gray-300">
             Delete <span class="font-semibold text-gray-900 dark:text-white">{{ $application->reference }}</span>
-            for {{ $application->transferor_name }} to {{ $application->transferee_name }}?
+            for {{ $application->transferorsLabel() }} to {{ $application->transfereesLabel() }}?
         </p>
 
         <x-slot:footer>

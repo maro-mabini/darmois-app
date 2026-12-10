@@ -6,12 +6,20 @@ use App\Enums\ClearanceStage;
 use App\Enums\MarpoCertificationItem;
 use App\Models\ClearanceApplication;
 use App\Models\ClearanceMarpoCheck;
+use App\Models\Staff;
 use Livewire\Livewire;
 
 test('serves LTC Form No. 2', function () {
     $application = ClearanceApplication::factory()->create();
 
     $this->get(route('admin.clearance.certificate', $application))->assertOk();
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSeeHtml('storage/dar_logo_large.png')
+        ->assertSeeHtml('storage/bagong_pilipinas_logo.png')
+        ->assertSee('Republic of the Philippines')
+        ->assertSee('Region XI, Province of Davao de Oro')
+        ->assertSee('Municipal Agrarian Reform Office of Mabini');
 });
 
 test('fills the form from the application', function () {
@@ -29,7 +37,7 @@ test('fills the form from the application', function () {
         ->assertSee('MARPO CERTIFICATION')
         ->assertSeeInOrder([
             'registered in the name of',
-            'Maria Santos',
+            'MARIA SANTOS',
             'TCT/OCT No.',
             'TCT T-213232',
             'Lot No.',
@@ -45,6 +53,79 @@ test('fills the form from the application', function () {
         ])
         ->assertSee('Municipal Agrarian Reform Program Officer')
         ->assertSee('Copy Distribution:');
+});
+
+test('signs the form with the MARPO recorded in settings', function () {
+    $application = ClearanceApplication::factory()->create();
+
+    Staff::factory()->create(['name' => 'Juan Dela Cruz', 'position' => 'Land Records Officer']);
+    Staff::factory()->marpo()->create(['name' => 'Maria Santos']);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSeeInOrder([
+            'MARIA SANTOS',
+            'Municipal Agrarian Reform Program Officer',
+        ])
+        ->assertDontSee('Juan Dela Cruz')
+        // The signature block carries no ruled line: the name sits over the
+        // title alone.
+        ->assertDontSee('____');
+});
+
+test('signs the form with the officer in charge designated as MARPO', function () {
+    $application = ClearanceApplication::factory()->create();
+
+    // The designation is typed with an en dash and a stray double space: the
+    // form still finds its signatory and prints what was written.
+    Staff::factory()->create([
+        'name' => 'Pedro Reyes',
+        'position' => 'Land Records Officer',
+        'designation' => 'OIC – Municipal  Agrarian Reform Program Officer',
+    ]);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSee('PEDRO REYES')
+        ->assertSee('OIC – Municipal  Agrarian Reform Program Officer');
+});
+
+test('leaves the signature title when no signatory is recorded', function () {
+    $application = ClearanceApplication::factory()->create();
+
+    Staff::factory()->create(['name' => 'Juan Dela Cruz', 'position' => 'Land Records Officer']);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSee('Municipal Agrarian Reform Program Officer')
+        ->assertDontSee('Juan Dela Cruz');
+});
+
+test('names every transferor and transferee on the printed form', function () {
+    $application = ClearanceApplication::factory()->create([
+        'transferors' => ['Ana Cruz', 'Ben Cruz'],
+        'transferees' => ['Cita Cruz', 'Dino Cruz'],
+    ]);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        // The registered owner is set in capitals; the transferees are not.
+        ->assertSee('ANA CRUZ and BEN CRUZ')
+        ->assertSee('Cita Cruz and Dino Cruz')
+        ->assertSeeHtml('font-form');
+});
+
+test('marks each statement with a box that shows a check or a cross', function () {
+    $application = ClearanceApplication::factory()->create();
+
+    $component = Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSeeHtml('<ul')
+        ->assertDontSeeHtml('<ol')
+        ->assertSeeHtml('ltc-sheet');
+
+    expect(substr_count($component->html(), '×'))->toBe(4)
+        ->and(substr_count($component->html(), '✓'))->toBe(0);
+
+    $component->call('toggleItem', MarpoCertificationItem::NoTenants->value);
+
+    expect(substr_count($component->html(), '✓'))->toBe(1)
+        ->and(substr_count($component->html(), '×'))->toBe(3);
 });
 
 test('prints the four statements of the certification', function () {
@@ -185,6 +266,47 @@ test('keeps the issued date once the form is certified', function () {
     Livewire::test('admin::clearance.certificate', ['application' => $application])
         ->assertSeeInOrder(['Issued this', '2nd', 'day of', 'March', '2026'])
         ->assertDontSee('Issue LTC Form No. 2');
+});
+
+test('dates the form with the day typed on it', function () {
+    $application = ClearanceApplication::factory()->create();
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSet('issuedOn', now()->toDateString())
+        ->set('issuedOn', '2026-03-02')
+        ->assertSeeInOrder(['Issued this', '2nd', 'day of', 'March', '2026']);
+
+    expect($application->refresh()->certified_on)->toBeNull();
+});
+
+test('issues the form with the day typed on it', function () {
+    $application = ClearanceApplication::factory()->create();
+
+    foreach (ClearanceRequirement::cases() as $requirement) {
+        $application->requirements()->create([
+            'requirement' => $requirement,
+            'status' => ClearanceRequirementStatus::Received,
+        ]);
+    }
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->set('issuedOn', '2026-03-02')
+        ->call('issue');
+
+    expect($application->refresh()->certified_on?->format('Y-m-d'))->toBe('2026-03-02');
+});
+
+test('moves a certified form to the day typed on it', function () {
+    $application = ClearanceApplication::factory()->create([
+        'stage' => ClearanceStage::Certified,
+        'certified_on' => '2026-03-02',
+    ]);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->set('issuedOn', '2026-04-05')
+        ->assertSeeInOrder(['Issued this', '5th', 'day of', 'April', '2026']);
+
+    expect($application->refresh()->certified_on?->format('Y-m-d'))->toBe('2026-04-05');
 });
 
 test('prints the remark noted under a statement', function () {

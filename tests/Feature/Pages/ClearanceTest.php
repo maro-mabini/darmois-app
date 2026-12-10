@@ -69,8 +69,8 @@ test('clear filters restores the whole queue', function () {
 test('opens an application from the form and lands on its checklist', function () {
     Livewire::test('admin::clearance.index')
         ->call('startCreate')
-        ->set('transferor_name', 'Maria Santos')
-        ->set('transferee_name', 'Jose Rizal')
+        ->set('transferors', ['Maria Santos'])
+        ->set('transferees', ['Jose Rizal'])
         ->set('title_number', 'OCT-1234')
         ->set('tax_declaration_number', 'TD-2026-00123')
         ->set('survey_number', 'PSD-987654')
@@ -94,8 +94,8 @@ test('opens an application from the form and lands on its checklist', function (
 
     Livewire::test('admin::clearance.index')
         ->call('startCreate')
-        ->set('transferor_name', 'Ana Cruz')
-        ->set('transferee_name', 'Ben Reyes')
+        ->set('transferors', ['Ana Cruz'])
+        ->set('transferees', ['Ben Reyes'])
         ->set('area_hectares', '1')
         ->set('filed_on', '2026-11-16')
         ->call('saveApplication');
@@ -110,20 +110,68 @@ test('opens an application from the form and lands on its checklist', function (
         ->and($latest->location)->toBeNull();
 });
 
+test('adds and removes party rows while opening an application', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->assertSee('Add another transferor')
+        ->assertSee('Add another transferee')
+        ->call('addTransferor')
+        ->call('addTransferee')
+        ->assertSet('transferors', ['', ''])
+        ->assertSet('transferees', ['', ''])
+        ->set('transferors', ['Ana Cruz', 'Ben Cruz'])
+        ->set('transferees', ['Cita Cruz', 'Dino Cruz'])
+        ->call('removeTransferor', 1)
+        ->set('area_hectares', '2')
+        ->set('filed_on', '2026-11-16')
+        ->call('saveApplication')
+        ->assertHasNoErrors();
+
+    $application = ClearanceApplication::query()->sole();
+
+    expect($application->transferors)->toBe(['Ana Cruz'])
+        ->and($application->transferees)->toBe(['Cita Cruz', 'Dino Cruz'])
+        ->and($application->transferor_name)->toBe('Ana Cruz')
+        ->and($application->transferee_name)->toBe('Cita Cruz')
+        ->and($application->transfereesLabel())->toBe('Cita Cruz and Dino Cruz');
+});
+
+test('keeps one blank party row when the last one is removed', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->call('removeTransferor', 0)
+        ->call('removeTransferee', 0)
+        ->assertSet('transferors', [''])
+        ->assertSet('transferees', ['']);
+});
+
 test('validates the application form', function () {
     Livewire::test('admin::clearance.index')
         ->call('startCreate')
-        ->set('transferor_name', '')
-        ->set('transferee_name', '')
+        ->set('transferors', [''])
+        ->set('transferees', [''])
         ->set('area_hectares', 'not a number')
         ->call('saveApplication')
         ->assertHasErrors([
-            'transferor_name' => 'required',
-            'transferee_name' => 'required',
+            'transferors.0' => 'required',
+            'transferees.0' => 'required',
             'area_hectares' => 'numeric',
         ]);
 
     expect(ClearanceApplication::query()->count())->toBe(0);
+});
+
+/*
+ * A re-render arrives as a morph of the whole component, and a dialog's `open`
+ * attribute only ever exists on the client. Without wire:ignore.self the morph
+ * strips it, so a refused submit closed the form and its errors went unseen.
+ */
+test('keeps the new application dialog out of the morph so a refused submit stays visible', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->call('saveApplication')
+        ->assertHasErrors(['transferors.0' => 'required'])
+        ->assertSeeHtml('wire:ignore.self');
 });
 
 test('serves one application with its checklist', function () {
@@ -197,7 +245,7 @@ test('loads the edit form with the details on file', function () {
 
     Livewire::test('admin::clearance.show', ['application' => $application])
         ->call('startEdit')
-        ->assertSet('transferor_name', 'Maria Santos')
+        ->assertSet('transferors', ['Maria Santos'])
         ->assertSet('title_number', 'OCT-1234')
         ->assertSet('tax_declaration_number', 'TD-2026-00123')
         ->assertSet('survey_number', 'PSD-987654')
@@ -219,7 +267,7 @@ test('edits the application details', function () {
 
     Livewire::test('admin::clearance.show', ['application' => $application])
         ->call('startEdit')
-        ->set('transferor_name', 'Maria Santos')
+        ->set('transferors', ['Maria Santos'])
         ->set('title_number', '')
         ->set('tax_declaration_number', 'TD-2026-00123')
         ->set('survey_number', '')
@@ -249,15 +297,33 @@ test('validates the edit form', function () {
 
     Livewire::test('admin::clearance.show', ['application' => $application])
         ->call('startEdit')
-        ->set('transferor_name', '')
+        ->set('transferors', [''])
         ->set('area_hectares', 'not a number')
         ->call('saveEdit')
         ->assertHasErrors([
-            'transferor_name' => 'required',
+            'transferors.0' => 'required',
             'area_hectares' => 'numeric',
         ]);
 
     expect($application->refresh()->transferor_name)->toBe('Keep Me');
+});
+
+test('adds a second transferor on LTC Form No. 1 and saves both', function () {
+    $application = ClearanceApplication::factory()->create(['transferor_name' => 'Ana Cruz']);
+
+    Livewire::test('admin::clearance.show', ['application' => $application])
+        ->assertSee('Add another transferor')
+        ->call('addTransferor')
+        ->assertSet('transferors', ['Ana Cruz', ''])
+        ->set('transferors', ['Ana Cruz', 'Ben Cruz'])
+        ->call('saveEdit')
+        ->assertHasNoErrors();
+
+    $application->refresh();
+
+    expect($application->transferors)->toBe(['Ana Cruz', 'Ben Cruz'])
+        ->and($application->transferor_name)->toBe('Ana Cruz')
+        ->and($application->transferorsLabel())->toBe('Ana Cruz and Ben Cruz');
 });
 
 test('deletes an application together with its checklist', function () {
@@ -669,7 +735,9 @@ test('links to LTC Form No. 2 from the application', function () {
 
     Livewire::test('admin::clearance.show', ['application' => $application])
         ->assertSee('Issue LTC Form No. 2')
-        ->assertSeeHtml('href="'.route('admin.clearance.certificate', $application).'"');
+        ->assertSeeHtml('href="'.route('admin.clearance.certificate', $application).'"')
+        // The form opens in this tab, so printing never leaves a spare one behind.
+        ->assertDontSeeHtml('target="_blank"');
 });
 
 test('offers the issued form again from a certified application', function () {

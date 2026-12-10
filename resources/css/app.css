@@ -25,6 +25,13 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
     /*
+     * The face the LTC forms print in: Calibri, with Carlito as its
+     * metric-compatible stand-in on machines that do not have it, so the sheet
+     * keeps the same spacing everywhere.
+     */
+    --font-form: Calibri, Carlito, 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+
+    /*
      * DAR's own colors, taken from the agency seal: the deep green that carries
      * the mark, and the gold it is paired with. Every primary control, link and
      * focus ring is drawn from `brand`; `gold` is the accent that keeps the
@@ -246,6 +253,23 @@
  * `print:` utilities; these rules force a light canvas even when the screen is
  * in dark mode, and flatten the panel so the drawing sits directly on the page.
  */
+/*
+ * LTC Form No. 2 prints on folio (long bond), 8.5 by 13 inches, with the
+ * margins its Word master was set up with: half an inch at the top, where
+ * "LTC Form No. 2" runs as the page header, and an inch on the other three
+ * sides.
+ */
+@page ltc-form {
+    size: 8.5in 13in;
+    margin: 0.5in 1in 1in;
+}
+
+@media print {
+    .ltc-sheet {
+        page: ltc-form;
+    }
+}
+
 @media print {
     @page {
         margin: 12mm;

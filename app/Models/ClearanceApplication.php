@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * One land transfer clearance filed with the municipal agrarian reform office.
@@ -20,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property string $reference
  * @property string $transferor_name
  * @property string $transferee_name
+ * @property array<int, string>|null $transferors
+ * @property array<int, string>|null $transferees
  * @property string|null $title_number
  * @property string|null $tax_declaration_number
  * @property string|null $survey_number
@@ -35,7 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, ClearanceStatementCheck> $statementChecks
  * @property-read Collection<int, ClearanceMarpoCheck> $marpoChecks
  */
-#[Fillable(['reference', 'transferor_name', 'transferee_name', 'title_number', 'tax_declaration_number', 'survey_number', 'lot_number', 'location', 'area_hectares', 'stage', 'filed_on', 'certified_on'])]
+#[Fillable(['reference', 'transferor_name', 'transferee_name', 'transferors', 'transferees', 'title_number', 'tax_declaration_number', 'survey_number', 'lot_number', 'location', 'area_hectares', 'stage', 'filed_on', 'certified_on'])]
 class ClearanceApplication extends Model
 {
     /** @use HasFactory<ClearanceApplicationFactory> */
@@ -51,7 +54,32 @@ class ClearanceApplication extends Model
             'stage' => ClearanceStage::class,
             'filed_on' => 'date',
             'certified_on' => 'date',
+            'transferors' => 'array',
+            'transferees' => 'array',
         ];
+    }
+
+    /**
+     * Keep the two single-name columns in step with the party lists.
+     *
+     * A transfer always has at least one name on each side, so the first one
+     * is written to the plain column the queue, the search and the headings
+     * read, and the whole list is written to the JSON column beside it. The
+     * fallback covers rows and factories that only ever set the plain column.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $application): void {
+            $transferors = self::partyNames($application->transferors, $application->transferor_name);
+
+            $application->transferors = $transferors;
+            $application->transferor_name = $transferors[0] ?? '';
+
+            $transferees = self::partyNames($application->transferees, $application->transferee_name);
+
+            $application->transferees = $transferees;
+            $application->transferee_name = $transferees[0] ?? '';
+        });
     }
 
     /**
@@ -131,5 +159,109 @@ class ClearanceApplication extends Model
         ]);
 
         return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /**
+     * Every transferor on file, oldest first.
+     *
+     * @return array<int, string>
+     */
+    public function transferorNames(): array
+    {
+        return $this->transferors ?: ($this->transferor_name !== '' ? [$this->transferor_name] : []);
+    }
+
+    /**
+     * Every transferee on file, oldest first.
+     *
+     * @return array<int, string>
+     */
+    public function transfereeNames(): array
+    {
+        return $this->transferees ?: ($this->transferee_name !== '' ? [$this->transferee_name] : []);
+    }
+
+    /**
+     * The transferors as one line: "Ana Cruz", "Ana Cruz and Ben Cruz", or
+     * "Ana Cruz, Ben Cruz and Cita Cruz".
+     *
+     * LTC Form No. 2 sets the registered owner in capitals, which the caller
+     * asks for; everything else reads the names as they were filed.
+     */
+    public function transferorsLabel(bool $uppercase = false): string
+    {
+        $names = $this->transferorNames();
+
+        if ($uppercase) {
+            $names = array_map(Str::upper(...), $names);
+        }
+
+        return self::joinNames($names);
+    }
+
+    /**
+     * The transferees as one line, read the same way as the transferors.
+     */
+    public function transfereesLabel(): string
+    {
+        return self::joinNames($this->transfereeNames());
+    }
+
+    /**
+     * Trim a submitted list and drop the empty rows, so a removed name does
+     * not survive as a blank.
+     *
+     * @param  array<int, string|null>  $names
+     * @return array<int, string>
+     */
+    public static function cleanNames(array $names): array
+    {
+        $cleaned = [];
+
+        foreach ($names as $name) {
+            $name = trim((string) $name);
+
+            if ($name !== '') {
+                $cleaned[] = $name;
+            }
+        }
+
+        return $cleaned;
+    }
+
+    /**
+     * Resolve the list to store from the submitted names, falling back to the
+     * single name column when no list was submitted at all.
+     *
+     * @param  array<int, string>|null  $names
+     * @return array<int, string>
+     */
+    private static function partyNames(?array $names, ?string $fallback): array
+    {
+        $names = self::cleanNames($names ?? []);
+
+        if ($names !== []) {
+            return $names;
+        }
+
+        return self::cleanNames([$fallback]);
+    }
+
+    /**
+     * @param  array<int, string>  $names
+     */
+    private static function joinNames(array $names): string
+    {
+        if ($names === []) {
+            return '—';
+        }
+
+        if (count($names) === 1) {
+            return $names[0];
+        }
+
+        $last = array_pop($names);
+
+        return implode(', ', $names).' and '.$last;
     }
 }

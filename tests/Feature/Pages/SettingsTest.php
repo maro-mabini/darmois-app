@@ -8,10 +8,12 @@ test('the settings page offers every configuration section', function () {
         ->assertSee('Owner types')
         ->assertSee('Locations')
         ->assertSee('Stations')
+        ->assertSee('Staff')
         ->assertSee(route('admin.record-types.index'), escape: false)
         ->assertSee(route('admin.owner-types.index'), escape: false)
         ->assertSee(route('admin.locations.index'), escape: false)
         ->assertSee(route('admin.stations.index'), escape: false)
+        ->assertSee(route('admin.staff.index'), escape: false)
         ->assertSee(route('admin.import.index'), escape: false);
 });
 
@@ -67,6 +69,7 @@ test('every configuration page links back to settings', function (string $route)
     'owner types' => 'admin.owner-types.index',
     'locations' => 'admin.locations.index',
     'stations' => 'admin.stations.index',
+    'staff' => 'admin.staff.index',
     'import' => 'admin.import.index',
 ]);
 
