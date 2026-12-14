@@ -215,7 +215,7 @@ new class extends Component {
             </h1>
 
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-300">
-                {{ $application->transferorsLabel() }} to {{ $application->transfereesLabel() }}
+                {{ $application->partiesLine() }}
                 &middot; {{ $application->title_number ?? 'Untitled' }}
                 &middot; {{ $application->formattedArea() }} ha
             </p>
@@ -314,8 +314,10 @@ new class extends Component {
             filled sentence reads as one piece of prose and the parcel is not
             underlined as if it were a gap waiting to be written in.
         --}}
+        @php($transferorCount = count($application->transferorNames()))
+
         <p class="mt-[0.16in] indent-[0.5in] text-justify">
-            <span class="font-bold">THIS IS TO CERTIFY</span> that the identified land registered in the name of
+            <span class="font-bold">THIS IS TO CERTIFY</span> that the identified land registered in the {{ $transferorCount > 1 ? 'names' : 'name' }} of
             <span class="font-semibold">{{ $application->transferorsLabel(uppercase: true) }}</span>
             covered by TCT/OCT No.
             <span class="font-semibold">{{ $application->title_number }}</span>,

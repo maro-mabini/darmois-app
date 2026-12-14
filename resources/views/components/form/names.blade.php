@@ -7,6 +7,8 @@
     'addLabel',
     'placeholder' => 'Full name',
     'required' => false,
+    'multiple' => true,
+    'hint' => null,
 ])
 
 {{--
@@ -18,7 +20,7 @@
     `transferees`); the row ids are built from the array key so each input keeps
     its label as rows are added and removed.
 --}}
-@php($removable = count($items) > 1)
+@php($removable = $multiple && count($items) > 1)
 
 <fieldset>
     <legend class="block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -28,6 +30,10 @@
             <span class="sr-only">(required)</span>
         @endif
     </legend>
+
+    @if ($hint)
+        <p id="{{ $name }}-hint" class="mt-1 text-xs text-gray-500 dark:text-gray-300">{{ $hint }}</p>
+    @endif
 
     <div class="mt-1 space-y-2">
         @foreach ($items as $index => $item)
@@ -55,13 +61,15 @@
         @endforeach
     </div>
 
-    <button
-        type="button"
-        wire:click="{{ $addMethod }}"
-        class="mt-2 text-sm font-medium text-brand-600 hover:text-brand-500 hover:underline dark:text-brand-300"
-    >
-        {{ $addLabel }}
-    </button>
+    @if ($multiple)
+        <button
+            type="button"
+            wire:click="{{ $addMethod }}"
+            class="mt-2 text-sm font-medium text-brand-600 hover:text-brand-500 hover:underline dark:text-brand-300"
+        >
+            {{ $addLabel }}
+        </button>
+    @endif
 
     @error($name)
         <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>

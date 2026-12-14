@@ -12,6 +12,7 @@ use App\Models\ClearanceMarpoCheck;
 use App\Models\ClearanceRequirementCheck;
 use App\Models\ClearanceStatementCheck;
 use Carbon\CarbonInterface;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
@@ -46,6 +47,13 @@ new class extends Component {
      * @var array<int, string>
      */
     public array $transferees = [''];
+
+    /**
+     * The instrument the transfer is carried out with, as its enum value.
+     * Chosen when the application was opened, and editable here because
+     * everything on the page is one record.
+     */
+    public string $instrument = '';
 
     public string $title_number = '';
 
@@ -453,6 +461,63 @@ new class extends Component {
     }
 
     /**
+     * The instrument choices, keyed by enum value for the select.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function instrumentOptions(): array
+    {
+        $options = [];
+
+        foreach (ClearanceStatement::instruments() as $instrument) {
+            $options[$instrument->value] = $instrument->label();
+        }
+
+        return $options;
+    }
+
+    /**
+     * The chosen instrument, or null while the field is still blank.
+     */
+    #[Computed]
+    public function instrumentCase(): ?ClearanceStatement
+    {
+        return ClearanceStatement::tryFrom($this->instrument);
+    }
+
+    /**
+     * Whether the chosen instrument leaves nobody on the transferring side.
+     */
+    #[Computed]
+    public function instrumentHasNoTransferor(): bool
+    {
+        return $this->instrumentCase?->hasNoTransferor() ?? false;
+    }
+
+    /**
+     * Whether the chosen instrument accepts only one transferee.
+     */
+    #[Computed]
+    public function instrumentAllowsOneTransferee(): bool
+    {
+        return $this->instrumentCase?->allowsOneTransfereeOnly() ?? false;
+    }
+
+    /**
+     * Keep the rows legal when the instrument changes: a self-adjudication
+     * keeps the first transferee and drops any others.
+     */
+    public function updatedInstrument(): void
+    {
+        if ($this->instrumentAllowsOneTransferee && count($this->transferees) > 1) {
+            $this->transferees = [$this->transferees[0]];
+        }
+
+        $this->resetValidation(['instrument', 'transferors', 'transferors.*', 'transferees', 'transferees.*']);
+    }
+
+    /**
      * Add a blank transferor row.
      */
     public function addTransferor(): void
@@ -502,6 +567,7 @@ new class extends Component {
     {
         $this->transferors = $this->application->transferorNames() ?: [''];
         $this->transferees = $this->application->transfereeNames() ?: [''];
+        $this->instrument = $this->application->instrument?->value ?? '';
         $this->title_number = $this->application->title_number ?? '';
         $this->tax_declaration_number = $this->application->tax_declaration_number ?? '';
         $this->survey_number = $this->application->survey_number ?? '';
@@ -517,10 +583,16 @@ new class extends Component {
      */
     public function saveEdit(): void
     {
-        $validated = $this->validate([
-            'transferors' => ['required', 'array', 'min:1'],
+        $transferorsOptional = $this->instrumentHasNoTransferor;
+
+        $rules = [
+            'instrument' => ['required', Rule::in(array_map(
+                fn (ClearanceStatement $instrument): string => $instrument->value,
+                ClearanceStatement::instruments(),
+            ))],
+            'transferors' => $transferorsOptional ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'transferees' => ['required', 'array', 'min:1'],
-            'transferors.*' => ['required', 'string', 'max:255'],
+            'transferors.*' => $transferorsOptional ? ['nullable', 'string', 'max:255'] : ['required', 'string', 'max:255'],
             'transferees.*' => ['required', 'string', 'max:255'],
             'title_number' => ['nullable', 'string', 'max:255'],
             'tax_declaration_number' => ['nullable', 'string', 'max:255'],
@@ -529,10 +601,17 @@ new class extends Component {
             'location' => ['nullable', 'string', 'max:255'],
             'area_hectares' => ['required', 'numeric', 'min:0.0001', 'max:9999'],
             'filed_on' => ['required', 'date_format:Y-m-d'],
-        ]);
+        ];
+
+        if ($this->instrumentAllowsOneTransferee) {
+            $rules['transferees'][] = 'max:1';
+        }
+
+        $validated = $this->validate($rules);
 
         $this->application->update([
-            'transferors' => ClearanceApplication::cleanNames($validated['transferors']),
+            'instrument' => $validated['instrument'],
+            'transferors' => ClearanceApplication::cleanNames($validated['transferors'] ?? []),
             'transferees' => ClearanceApplication::cleanNames($validated['transferees']),
             'title_number' => $this->nullWhenBlank($validated['title_number'] ?? null),
             'tax_declaration_number' => $this->nullWhenBlank($validated['tax_declaration_number'] ?? null),
@@ -987,7 +1066,7 @@ new class extends Component {
             </div>
 
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-300">
-                {{ $application->transferorsLabel() }} to {{ $application->transfereesLabel() }}
+                {{ $application->partiesLine() }}
                 &middot; {{ $application->title_number ?? 'Untitled' }}
                 &middot; {{ $application->formattedArea() }} ha
                 &middot; filed {{ $application->filed_on->toFormattedDateString() }}
@@ -1121,6 +1200,10 @@ new class extends Component {
 
         <x-panel class="mt-6" title="Applicant and landholding" description="The parties, the parcel and the date the application was filed — the same record the application was opened with. A correction made here is what LTC Form No. 2 certifies and prints.">
             <form wire:submit="saveEdit" class="space-y-5">
+                <x-form.field label="Instrument being used" name="instrument" required hint="The deed that carries the transfer. It decides who has to be named on each side.">
+                    <x-form.select name="instrument" :options="$this->instrumentOptions" placeholder="Choose the instrument" live required />
+                </x-form.field>
+
                 <div class="grid gap-5 sm:grid-cols-2">
                     <x-form.names
                         label="Transferors"
@@ -1129,7 +1212,8 @@ new class extends Component {
                         add-method="addTransferor"
                         remove-method="removeTransferor"
                         add-label="Add another transferor"
-                        required
+                        :required="! $this->instrumentHasNoTransferor"
+                        :hint="$this->instrumentHasNoTransferor ? 'Not needed for this instrument — the estate itself is giving up the land.' : null"
                     />
 
                     <x-form.names
@@ -1139,6 +1223,8 @@ new class extends Component {
                         add-method="addTransferee"
                         remove-method="removeTransferee"
                         add-label="Add another transferee"
+                        :multiple="! $this->instrumentAllowsOneTransferee"
+                        :hint="$this->instrumentAllowsOneTransferee ? 'A self-adjudication names one heir only.' : null"
                         required
                     />
                 </div>
@@ -1537,12 +1623,12 @@ new class extends Component {
         >
             <dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
                 <div>
-                    <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Transferor</dt>
+                    <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Transferors</dt>
                     <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->transferorsLabel() }}</dd>
                 </div>
 
                 <div>
-                    <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Transferee</dt>
+                    <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Transferees</dt>
                     <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->transfereesLabel() }}</dd>
                 </div>
 
@@ -1574,6 +1660,11 @@ new class extends Component {
                 <div>
                     <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Location</dt>
                     <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->location ?? '—' }}</dd>
+                </div>
+
+                <div>
+                    <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Instrument</dt>
+                    <dd class="mt-0.5 text-gray-900 dark:text-white">{{ $application->instrument?->label() ?? '—' }}</dd>
                 </div>
             </dl>
 
@@ -1660,7 +1751,7 @@ new class extends Component {
     >
         <p class="text-sm text-gray-600 dark:text-gray-300">
             Delete <span class="font-semibold text-gray-900 dark:text-white">{{ $application->reference }}</span>
-            for {{ $application->transferorsLabel() }} to {{ $application->transfereesLabel() }}?
+            for {{ $application->partiesLine() }}?
         </p>
 
         <x-slot:footer>

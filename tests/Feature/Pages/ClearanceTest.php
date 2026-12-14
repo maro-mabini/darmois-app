@@ -36,13 +36,34 @@ test('lists the applications on file', function () {
 });
 
 test('searches the queue by reference and party', function () {
-    ClearanceApplication::factory()->create(['reference' => 'LTC-2026-0001', 'transferor_name' => 'Ana Cruz']);
-    ClearanceApplication::factory()->create(['reference' => 'LTC-2026-0002', 'transferor_name' => 'Ben Reyes']);
+    ClearanceApplication::factory()->create([
+        'reference' => 'LTC-2026-0001',
+        'transferor_name' => 'Ana Cruz',
+        'transferee_name' => 'Cita Lim',
+    ]);
+
+    ClearanceApplication::factory()->create([
+        'reference' => 'LTC-2026-0002',
+        'transferor_name' => 'Ben Reyes',
+        'transferee_name' => 'Dino Uy',
+    ]);
 
     Livewire::test('admin::clearance.index')
-        ->set('search', 'Ana')
+        ->set('search', 'Ana Cruz')
         ->assertSee('LTC-2026-0001')
         ->assertDontSee('LTC-2026-0002');
+});
+
+test('finds an application by a co-owner who is not the first name', function () {
+    ClearanceApplication::factory()->create([
+        'reference' => 'LTC-2026-0011',
+        'transferors' => ['Ana Cruz', 'Ben Cruz'],
+        'transferees' => ['Cita Lim'],
+    ]);
+
+    Livewire::test('admin::clearance.index')
+        ->set('search', 'Ben Cruz')
+        ->assertSee('LTC-2026-0011');
 });
 
 test('filters the queue by stage', function () {
@@ -69,6 +90,7 @@ test('clear filters restores the whole queue', function () {
 test('opens an application from the form and lands on its checklist', function () {
     Livewire::test('admin::clearance.index')
         ->call('startCreate')
+        ->set('instrument', 'deed_absolute_sale')
         ->set('transferors', ['Maria Santos'])
         ->set('transferees', ['Jose Rizal'])
         ->set('title_number', 'OCT-1234')
@@ -94,6 +116,7 @@ test('opens an application from the form and lands on its checklist', function (
 
     Livewire::test('admin::clearance.index')
         ->call('startCreate')
+        ->set('instrument', 'deed_absolute_sale')
         ->set('transferors', ['Ana Cruz'])
         ->set('transferees', ['Ben Reyes'])
         ->set('area_hectares', '1')
@@ -119,6 +142,7 @@ test('adds and removes party rows while opening an application', function () {
         ->call('addTransferee')
         ->assertSet('transferors', ['', ''])
         ->assertSet('transferees', ['', ''])
+        ->set('instrument', 'deed_absolute_sale')
         ->set('transferors', ['Ana Cruz', 'Ben Cruz'])
         ->set('transferees', ['Cita Cruz', 'Dino Cruz'])
         ->call('removeTransferor', 1)
@@ -145,9 +169,116 @@ test('keeps one blank party row when the last one is removed', function () {
         ->assertSet('transferees', ['']);
 });
 
+test('lets a settlement of the estate go without a transferor and with several transferees', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->set('instrument', 'deed_extrajudicial_settlement')
+        ->assertSee('Not needed for this instrument')
+        ->set('transferors', [''])
+        ->set('transferees', ['Ana Cruz', 'Ben Cruz'])
+        ->set('area_hectares', '3')
+        ->set('filed_on', '2026-11-16')
+        ->call('saveApplication')
+        ->assertHasNoErrors();
+
+    $application = ClearanceApplication::query()->sole();
+
+    expect($application->instrument)->toBe(ClearanceStatement::DeedExtrajudicialSettlement)
+        ->and($application->transferors)->toBe([])
+        ->and($application->transferor_name)->toBe('')
+        ->and($application->transferees)->toBe(['Ana Cruz', 'Ben Cruz'])
+        ->and($application->transferorsLabel())->toBe('—');
+});
+
+test('shows only the transferees when the instrument names no transferor', function () {
+    $application = ClearanceApplication::factory()->create([
+        'instrument' => ClearanceStatement::DeedExtrajudicialSettlement,
+        'transferors' => [],
+        'transferor_name' => '',
+        'transferee_name' => 'Ana Cruz',
+    ]);
+
+    expect($application->fresh()->partiesLine())->toBe('Ana Cruz');
+
+    Livewire::test('admin::clearance.index')
+        ->assertSee('Ana Cruz')
+        ->assertDontSee('— to');
+
+    Livewire::test('admin::clearance.show', ['application' => $application])
+        ->assertSee('Ana Cruz')
+        ->assertDontSee('— to');
+});
+
+test('allows only one transferee for a self-adjudication', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->set('instrument', 'deed_self_adjudication')
+        ->assertSee('A self-adjudication names one heir only.')
+        ->assertDontSee('Add another transferee')
+        ->set('transferees', ['Ana Cruz', 'Ben Cruz'])
+        ->set('transferors', [''])
+        ->set('area_hectares', '3')
+        ->set('filed_on', '2026-11-16')
+        ->call('saveApplication')
+        ->assertHasErrors(['transferees' => 'max']);
+
+    expect(ClearanceApplication::query()->count())->toBe(0);
+});
+
+test('trims transferee rows when a self-adjudication is chosen', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->set('transferees', ['Ana Cruz', 'Ben Cruz'])
+        ->set('instrument', 'deed_self_adjudication')
+        ->assertSet('transferees', ['Ana Cruz']);
+});
+
+test('keeps both sides required for a deed of sale', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->set('instrument', 'deed_absolute_sale')
+        ->set('transferors', [''])
+        ->set('transferees', ['Ana Cruz'])
+        ->set('area_hectares', '3')
+        ->set('filed_on', '2026-11-16')
+        ->call('saveApplication')
+        ->assertHasErrors(['transferors.0' => 'required']);
+
+    expect(ClearanceApplication::query()->count())->toBe(0);
+});
+
+test('applies the same instrument rules on LTC Form No. 1', function () {
+    $application = ClearanceApplication::factory()->create(['transferor_name' => 'Ana Cruz']);
+
+    Livewire::test('admin::clearance.show', ['application' => $application])
+        ->call('startEdit')
+        ->set('instrument', 'deed_self_adjudication')
+        ->assertSee('A self-adjudication names one heir only.')
+        ->set('transferors', [''])
+        ->set('transferees', ['Ben Cruz'])
+        ->call('saveEdit')
+        ->assertHasNoErrors();
+
+    $application->refresh();
+
+    expect($application->instrument)->toBe(ClearanceStatement::DeedSelfAdjudication)
+        ->and($application->transferor_name)->toBe('')
+        ->and($application->transferee_name)->toBe('Ben Cruz');
+});
+
+test('shows the instrument on LTC Form No. 2', function () {
+    $application = ClearanceApplication::factory()->create([
+        'instrument' => ClearanceStatement::DeedExtrajudicialSettlement,
+    ]);
+
+    Livewire::test('admin::clearance.show', ['application' => $application])
+        ->assertSee('Deed of Extrajudicial Settlement of Estate');
+});
+
 test('validates the application form', function () {
     Livewire::test('admin::clearance.index')
         ->call('startCreate')
+        ->set('instrument', 'deed_absolute_sale')
         ->set('transferors', [''])
         ->set('transferees', [''])
         ->set('area_hectares', 'not a number')
@@ -157,6 +288,19 @@ test('validates the application form', function () {
             'transferees.0' => 'required',
             'area_hectares' => 'numeric',
         ]);
+
+    expect(ClearanceApplication::query()->count())->toBe(0);
+});
+
+test('requires an instrument when opening an application', function () {
+    Livewire::test('admin::clearance.index')
+        ->call('startCreate')
+        ->set('transferors', ['Ana Cruz'])
+        ->set('transferees', ['Ben Cruz'])
+        ->set('area_hectares', '1')
+        ->set('filed_on', '2026-11-16')
+        ->call('saveApplication')
+        ->assertHasErrors(['instrument' => 'required']);
 
     expect(ClearanceApplication::query()->count())->toBe(0);
 });
@@ -267,6 +411,7 @@ test('edits the application details', function () {
 
     Livewire::test('admin::clearance.show', ['application' => $application])
         ->call('startEdit')
+        ->set('instrument', 'deed_absolute_sale')
         ->set('transferors', ['Maria Santos'])
         ->set('title_number', '')
         ->set('tax_declaration_number', 'TD-2026-00123')
@@ -315,6 +460,7 @@ test('adds a second transferor on LTC Form No. 1 and saves both', function () {
         ->assertSee('Add another transferor')
         ->call('addTransferor')
         ->assertSet('transferors', ['Ana Cruz', ''])
+        ->set('instrument', 'deed_absolute_sale')
         ->set('transferors', ['Ana Cruz', 'Ben Cruz'])
         ->call('saveEdit')
         ->assertHasNoErrors();

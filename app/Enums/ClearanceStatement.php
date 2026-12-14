@@ -29,6 +29,8 @@ enum ClearanceStatement: string
 
     case DeedExtrajudicialSettlement = 'deed_extrajudicial_settlement';
 
+    case DeedSelfAdjudication = 'deed_self_adjudication';
+
     case DeedAbsoluteSale = 'deed_absolute_sale';
 
     case DeedDonation = 'deed_donation';
@@ -67,6 +69,7 @@ enum ClearanceStatement: string
             self::TransferorPreemptionRedemption => 'Non-tenancy or tenancy with compliance with the tenant’s right of pre-emption and/or redemption',
             self::TransferorNoPendingCase => 'No pending case before the regular courts or any other tribunal involving the land subject of the transaction, or the case has been decided with finality',
             self::DeedExtrajudicialSettlement => 'Deed of Extrajudicial Settlement of Estate',
+            self::DeedSelfAdjudication => 'Deed of Self-Adjudication',
             self::DeedAbsoluteSale => 'Deed of Absolute Sale',
             self::DeedDonation => 'Deed of Donation',
             self::DeedConditionalSale => 'Deed of Conditional Sale',
@@ -95,6 +98,7 @@ enum ClearanceStatement: string
             self::TransferorNoPendingCase => ClearanceRequirement::TransferorAffidavit,
             self::TransfereeAggregateLandholding => ClearanceRequirement::TransfereeAffidavit,
             self::DeedExtrajudicialSettlement,
+            self::DeedSelfAdjudication,
             self::DeedAbsoluteSale,
             self::DeedDonation,
             self::DeedConditionalSale,
@@ -118,5 +122,39 @@ enum ClearanceStatement: string
     public function isInstrument(): bool
     {
         return $this->requirement() === ClearanceRequirement::NotarizedDeed;
+    }
+
+    /**
+     * Every instrument the deed may have been, in the order the checklist
+     * lists them. This is also the vocabulary the new-application form offers
+     * as "instrument being used".
+     *
+     * @return array<int, self>
+     */
+    public static function instruments(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            fn (self $case): bool => $case->isInstrument(),
+        ));
+    }
+
+    /**
+     * Whether the instrument already says who holds the land, so the side
+     * giving it up has nobody to name: an estate settled among its heirs, or
+     * one heir adjudicating the whole estate to himself.
+     */
+    public function hasNoTransferor(): bool
+    {
+        return in_array($this, [self::DeedExtrajudicialSettlement, self::DeedSelfAdjudication], true);
+    }
+
+    /**
+     * Whether the instrument can only ever name one person receiving the land,
+     * which is the case when a single heir self-adjudicates the estate.
+     */
+    public function allowsOneTransfereeOnly(): bool
+    {
+        return $this === self::DeedSelfAdjudication;
     }
 }

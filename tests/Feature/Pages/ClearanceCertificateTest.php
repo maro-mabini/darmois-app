@@ -3,6 +3,7 @@
 use App\Enums\ClearanceRequirement;
 use App\Enums\ClearanceRequirementStatus;
 use App\Enums\ClearanceStage;
+use App\Enums\ClearanceStatement;
 use App\Enums\MarpoCertificationItem;
 use App\Models\ClearanceApplication;
 use App\Models\ClearanceMarpoCheck;
@@ -55,6 +56,30 @@ test('fills the form from the application', function () {
         ->assertSee('Copy Distribution:');
 });
 
+test('reads the registered owners in the plural when there are several', function () {
+    $application = ClearanceApplication::factory()->create([
+        'transferors' => ['Ana Cruz', 'Ben Cruz'],
+        'transferee_name' => 'Cita Cruz',
+    ]);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSee('registered in the names of')
+        ->assertSee('ANA CRUZ AND BEN CRUZ');
+});
+
+test('leaves the party sentence without a dash when no transferor is named', function () {
+    $application = ClearanceApplication::factory()->create([
+        'instrument' => ClearanceStatement::DeedSelfAdjudication,
+        'transferors' => [],
+        'transferor_name' => '',
+        'transferee_name' => 'Cita Cruz',
+    ]);
+
+    Livewire::test('admin::clearance.certificate', ['application' => $application])
+        ->assertSee('Cita Cruz')
+        ->assertDontSee('— to');
+});
+
 test('signs the form with the MARPO recorded in settings', function () {
     $application = ClearanceApplication::factory()->create();
 
@@ -105,8 +130,8 @@ test('names every transferor and transferee on the printed form', function () {
     ]);
 
     Livewire::test('admin::clearance.certificate', ['application' => $application])
-        // The registered owner is set in capitals; the transferees are not.
-        ->assertSee('ANA CRUZ and BEN CRUZ')
+        // The registered owner is set in capitals, conjunction included.
+        ->assertSee('ANA CRUZ AND BEN CRUZ')
         ->assertSee('Cita Cruz and Dino Cruz')
         ->assertSeeHtml('font-form');
 });

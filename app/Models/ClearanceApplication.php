@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ClearanceRequirement;
 use App\Enums\ClearanceRequirementStatus;
 use App\Enums\ClearanceStage;
+use App\Enums\ClearanceStatement;
 use Database\Factories\ClearanceApplicationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,6 +24,7 @@ use Illuminate\Support\Str;
  * @property string $transferee_name
  * @property array<int, string>|null $transferors
  * @property array<int, string>|null $transferees
+ * @property ClearanceStatement|null $instrument
  * @property string|null $title_number
  * @property string|null $tax_declaration_number
  * @property string|null $survey_number
@@ -38,7 +40,7 @@ use Illuminate\Support\Str;
  * @property-read Collection<int, ClearanceStatementCheck> $statementChecks
  * @property-read Collection<int, ClearanceMarpoCheck> $marpoChecks
  */
-#[Fillable(['reference', 'transferor_name', 'transferee_name', 'transferors', 'transferees', 'title_number', 'tax_declaration_number', 'survey_number', 'lot_number', 'location', 'area_hectares', 'stage', 'filed_on', 'certified_on'])]
+#[Fillable(['reference', 'transferor_name', 'transferee_name', 'transferors', 'transferees', 'instrument', 'title_number', 'tax_declaration_number', 'survey_number', 'lot_number', 'location', 'area_hectares', 'stage', 'filed_on', 'certified_on'])]
 class ClearanceApplication extends Model
 {
     /** @use HasFactory<ClearanceApplicationFactory> */
@@ -56,6 +58,7 @@ class ClearanceApplication extends Model
             'certified_on' => 'date',
             'transferors' => 'array',
             'transferees' => 'array',
+            'instrument' => ClearanceStatement::class,
         ];
     }
 
@@ -64,18 +67,30 @@ class ClearanceApplication extends Model
      *
      * A transfer always has at least one name on each side, so the first one
      * is written to the plain column the queue, the search and the headings
-     * read, and the whole list is written to the JSON column beside it. The
-     * fallback covers rows and factories that only ever set the plain column.
+     * read, and the whole list is written to the JSON column beside it.
+     *
+     * The fallback covers rows and factories that only ever set the plain
+     * column, and it applies only when no list was submitted at all. An
+     * explicitly empty list stays empty: an instrument like a settlement of an
+     * estate has nobody to name on the transferring side.
      */
     protected static function booted(): void
     {
         static::saving(function (self $application): void {
-            $transferors = self::partyNames($application->transferors, $application->transferor_name);
+            $transferors = self::partyNames(
+                $application->transferors,
+                $application->transferor_name,
+                $application->isDirty('transferors'),
+            );
 
             $application->transferors = $transferors;
             $application->transferor_name = $transferors[0] ?? '';
 
-            $transferees = self::partyNames($application->transferees, $application->transferee_name);
+            $transferees = self::partyNames(
+                $application->transferees,
+                $application->transferee_name,
+                $application->isDirty('transferees'),
+            );
 
             $application->transferees = $transferees;
             $application->transferee_name = $transferees[0] ?? '';
@@ -190,13 +205,9 @@ class ClearanceApplication extends Model
      */
     public function transferorsLabel(bool $uppercase = false): string
     {
-        $names = $this->transferorNames();
+        $label = self::joinNames($this->transferorNames());
 
-        if ($uppercase) {
-            $names = array_map(Str::upper(...), $names);
-        }
-
-        return self::joinNames($names);
+        return $uppercase ? Str::upper($label) : $label;
     }
 
     /**
@@ -205,6 +216,20 @@ class ClearanceApplication extends Model
     public function transfereesLabel(): string
     {
         return self::joinNames($this->transfereeNames());
+    }
+
+    /**
+     * Both sides as one line: "Ana Cruz to Ben Reyes". When the instrument
+     * names no transferor — a settlement of the estate, a self-adjudication —
+     * the line is just the transferees, rather than a dash in mid-sentence.
+     */
+    public function partiesLine(): string
+    {
+        $transferees = $this->transfereesLabel();
+
+        return $this->transferorNames() === []
+            ? $transferees
+            : $this->transferorsLabel().' to '.$transferees;
     }
 
     /**
@@ -231,16 +256,16 @@ class ClearanceApplication extends Model
 
     /**
      * Resolve the list to store from the submitted names, falling back to the
-     * single name column when no list was submitted at all.
+     * single name column only when the caller submitted no list at all.
      *
      * @param  array<int, string>|null  $names
      * @return array<int, string>
      */
-    private static function partyNames(?array $names, ?string $fallback): array
+    private static function partyNames(?array $names, ?string $fallback, bool $submitted): array
     {
         $names = self::cleanNames($names ?? []);
 
-        if ($names !== []) {
+        if ($names !== [] || $submitted) {
             return $names;
         }
 
